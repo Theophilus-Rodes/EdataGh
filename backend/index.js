@@ -2161,7 +2161,7 @@ function isInitAccepted(data) {
 // Minimal MoMo network detection by prefix (Ghana)
 function detectMomoNetwork(msisdn) {
   const d = String(msisdn || "").replace(/\D/g, "");
-  const prefix = d.startsWith("233") ? "0" + d.slice(3, 6) : d.slice(0, 3);
+const prefix = d.startsWith("233") ? "0" + d.slice(3, 5) : d.slice(0, 3);
 
   // MTN
   if (["024","025","053","054","055","059"].includes(prefix)) return "mtn";
