@@ -366,29 +366,33 @@
         catch { out = { ok:false, error: text || `HTTP ${res.status}` }; }
 
 
-        if (!res.ok || !out.ok) {
+if (!res.ok || !out.ok) {
   return showMsg("err", out.error || `Login failed (${res.status})`);
 }
 
-if (!out.agent || !out.agent.id) {
-  return showMsg("err", "Login succeeded but agent ID was not returned by backend.");
+if (out.role === "customer" && out.redirect === "/customerdashboard.html") {
+  for (const key of [
+    "agent", "agent_id", "EDATA_AGENT_ID", "user_id", "agent_phone"
+  ]) {
+    localStorage.removeItem(key);
+  }
+
+  window.location.assign(out.redirect);
+  return;
 }
 
-// ✅ Save agent session
-localStorage.setItem("agent", JSON.stringify(out.agent || {}));
+if (out.role !== "agent" || out.redirect !== "/agentdashboard.html" ||
+    !out.agent?.id) {
+  return showMsg("err", "The server returned an incomplete login response.");
+}
+
+localStorage.setItem("agent", JSON.stringify(out.agent));
 localStorage.setItem("agent_id", String(out.agent.id));
 localStorage.setItem("EDATA_AGENT_ID", String(out.agent.id));
 localStorage.setItem("user_id", String(out.agent.id));
 localStorage.setItem("agent_phone", out.agent.phone || phone);
-// OPTIONAL: store name
-//localStorage.setItem("EDATA_AGENT_NAME", out.agent.name);
 
-        showMsg("ok", out.message || "Login successful. Redirecting...");
-
-        // ✅ Redirect (change to your real agent page)
-        setTimeout(() => {
-          window.location.href = "agentdashboard.html";
-        }, 700);
+window.location.assign(out.redirect);
 
       }catch(err){
         showMsg("err", "Could not reach server. Check internet or backend.");
