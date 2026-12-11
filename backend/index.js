@@ -6683,6 +6683,133 @@ app.post("/api/dev/afa-register", verifyAgentApiKey, (req, res) => {
 
 
 
+// CUSTOMER LOGIN
+app.post("/api/customer/login", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const { phone, pin } = req.body || {};
+  const normalizedPhone =
+    typeof phone === "string" ? normalizePhoneToE164Ghana(phone) : null;
+
+  if (
+    !normalizedPhone ||
+    !/^\+233\d{9}$/.test(normalizedPhone) ||
+    typeof pin !== "string" ||
+    !/^\d{4}$/.test(pin)
+  ) {
+    return res.status(422).json({
+      ok: false,
+      message: "Enter a valid Ghana phone number and your four-digit PIN."
+    });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT id, pin_hash, status
+       FROM agents
+       WHERE phone = ?
+       LIMIT 1`,
+      [normalizedPhone]
+    );
+
+    const account = rows[0];
+
+    if (!account || !(await bcrypt.compare(pin, account.pin_hash))) {
+      return res.status(401).json({
+        ok: false,
+        message: "Incorrect phone number or PIN."
+      });
+    }
+
+    const status = String(account.status).trim().toLowerCase();
+
+    if (status === "approved" || status === "active") {
+      return res.status(403).json({
+        ok: false,
+        code: "USE_AGENT_LOGIN",
+        message: "Your account has been upgraded. Please log in as an agent."
+      });
+    }
+
+    if (status !== "pending") {
+      return res.status(403).json({
+        ok: false,
+        message: "Customer access is unavailable for this account."
+      });
+    }
+
+    await new Promise((resolve, reject) => {
+      req.session.regenerate(error => {
+        if (error) return reject(error);
+        resolve();
+      });
+    });
+
+    req.session.customerId = account.id;
+
+    await new Promise((resolve, reject) => {
+      req.session.save(error => {
+        if (error) return reject(error);
+        resolve();
+      });
+    });
+
+    return res.json({
+      ok: true,
+      redirect: "/index.html"
+    });
+  } catch (error) {
+    console.error("CUSTOMER LOGIN ERROR:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not sign in. Please try again."
+    });
+  }
+});
+
+
+// CUSTOMER DASHBOARD PROFILE
+app.get("/api/customer/me", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const customerId = req.session?.customerId;
+
+  if (!customerId) {
+    return res.status(401).json({ ok: false });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT first_name, last_name, status
+       FROM agents
+       WHERE id = ?
+       LIMIT 1`,
+      [customerId]
+    );
+
+    const customer = rows[0];
+
+    if (!customer || String(customer.status).trim().toLowerCase() !== "pending") {
+      delete req.session.customerId;
+      return res.status(403).json({ ok: false });
+    }
+
+    return res.json({
+      ok: true,
+      name: [customer.first_name, customer.last_name].filter(Boolean).join(" ")
+    });
+  } catch (error) {
+    console.error("CUSTOMER PROFILE ERROR:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load your customer profile."
+    });
+  }
+});
+
+
 
 
 
