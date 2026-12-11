@@ -224,7 +224,7 @@ const drawer = select("#drawer");
 const dashboard = select("#dashboard");
 const menu = select("#menu");
 const sessionStatus = select("#sessionStatus");
-const loginPage = "/customerlogin.html";
+const loginPage = "/agentlogin.html";
 const API_BASE = "/edatagh-backend";
 menu.disabled = true;
 
@@ -364,7 +364,11 @@ async function checkoutRequest(path, payload) {
   } : { cache: "no-store" };
   const response = await fetch(API_BASE + path, options);
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) location.replace(loginPage);
+if (response.status === 401) {
+  throw new Error(
+    "Your session could not be verified. Sign in again through the main login page."
+  );
+}
   if (!response.ok || !data.ok) throw new Error(data.message || "Request failed. Please try again.");
   return data;
 }
