@@ -232,7 +232,23 @@ main {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(Object.fromEntries(new FormData(form)))
         });
-        const result = await response.json();
+      const contentType = response.headers.get("content-type") || "";
+
+if (!contentType.includes("application/json")) {
+  feedback.classList.remove("agent");
+
+  if (response.status === 404 || response.status === 405) {
+    feedback.textContent =
+      "The customer login route is missing from this deployment.";
+  } else {
+    feedback.textContent =
+      `Unexpected login response (HTTP ${response.status}).`;
+  }
+
+  return;
+}
+
+const result = await response.json();
 
         if (response.ok && result.ok) {
           window.location.assign(result.redirect);
