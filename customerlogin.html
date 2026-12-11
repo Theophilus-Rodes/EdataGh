@@ -115,6 +115,23 @@
       main { padding-inline: 10px; }
       section { padding-inline: 14px; }
     }
+
+
+    .signup {
+  display: grid;
+  place-items: center;
+  min-height: 50px;
+  border: 1px solid var(--green);
+  border-radius: 12px;
+  color: var(--green);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.signup:hover,
+.signup:focus-visible {
+  background: var(--mint);
+}
   </style>
 </head>
 <body>
@@ -144,6 +161,8 @@
         </div>
         <p class="feedback" id="feedback" role="alert" hidden></p>
         <button class="submit" id="submit" type="submit">Log in</button>
+
+        <a class="signup" href="/register.html">Sign up</a>
       </form>
     </section>
   </main>
