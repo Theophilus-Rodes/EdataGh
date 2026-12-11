@@ -1213,102 +1213,138 @@ app.post("/api/agent/register", (req, res) => {
 });
 
 
-app.post("/api/agent/login", async (req, res) => {
+app.post("/api/agent/login", (req, res) => {
   res.set("Cache-Control", "no-store");
 
   try {
     const { phone, pin } = req.body || {};
 
-    if (typeof phone !== "string" || !phone.trim() ||
-        typeof pin !== "string" || !/^\d{4}$/.test(pin)) {
+    if (!phone || !pin) {
       return res.status(422).json({
         ok: false,
-        error: "Enter your phone number and four-digit PIN."
+        error: "Phone and PIN are required."
       });
     }
 
-    const cleanPhone = normalizePhoneToE164Ghana(phone);
-
-    if (!cleanPhone) {
+    if (!isValidPin(pin)) {
       return res.status(422).json({
         ok: false,
-        error: "Enter a valid phone number."
+        error: "PIN must be exactly 4 digits."
       });
     }
 
-    const [rows] = await db.promise().query(
+    // Use the same phone format as the working login.
+    const cleanPhone = normalizePhone(phone);
+
+    db.query(
       `SELECT id, first_name, last_name, phone, email, pin_hash, status
        FROM agents
        WHERE phone = ?
        LIMIT 1`,
-      [cleanPhone]
-    );
+      [cleanPhone],
+      (queryError, rows) => {
+        if (queryError) {
+          console.error("LOGIN DB ERROR:", queryError.code);
+          return res.status(500).json({
+            ok: false,
+            error: "Database error."
+          });
+        }
 
-    const account = rows[0];
+        const account = rows?.[0];
 
-    if (!account || !account.pin_hash ||
-        !(await bcrypt.compare(pin, account.pin_hash))) {
-      return res.status(401).json({
-        ok: false,
-        error: "Incorrect phone number or PIN."
-      });
-    }
+        if (!account || !account.pin_hash) {
+          return res.status(401).json({
+            ok: false,
+            error: "Invalid login details."
+          });
+        }
 
-    const status = String(account.status).trim().toLowerCase();
+        bcrypt.compare(String(pin), String(account.pin_hash), (compareError, matches) => {
+          if (compareError) {
+            console.error("LOGIN COMPARE ERROR:", compareError.message);
+            return res.status(500).json({
+              ok: false,
+              error: "Could not verify your PIN."
+            });
+          }
 
-    if (status === "pending") {
-      await new Promise((resolve, reject) => {
-        req.session.regenerate(error => error ? reject(error) : resolve());
-      });
+          if (!matches) {
+            return res.status(401).json({
+              ok: false,
+              error: "Invalid login details."
+            });
+          }
 
-      req.session.customerId = account.id;
+          const status = String(account.status).trim().toLowerCase();
 
-      await new Promise((resolve, reject) => {
-        req.session.save(error => error ? reject(error) : resolve());
-      });
+          if (status === "pending") {
+            return req.session.regenerate(sessionError => {
+              if (sessionError) {
+                console.error("CUSTOMER SESSION ERROR:", sessionError.message);
+                return res.status(500).json({
+                  ok: false,
+                  error: "Could not start your customer session."
+                });
+              }
 
-      return res.json({
-        ok: true,
-        role: "customer",
-        redirect: "/customerdashboard.html"
-      });
-    }
+              req.session.customerId = account.id;
 
-    if (!["active", "approved"].includes(status)) {
-      return res.status(403).json({
-        ok: false,
-        error: "This account cannot sign in."
-      });
-    }
+              req.session.save(saveError => {
+                if (saveError) {
+                  console.error("CUSTOMER SESSION SAVE ERROR:", saveError.message);
+                  return res.status(500).json({
+                    ok: false,
+                    error: "Could not save your customer session."
+                  });
+                }
 
-    if (req.session.customerId != null) {
-      delete req.session.customerId;
+                return res.json({
+                  ok: true,
+                  message: "Login successful",
+                  role: "customer",
+                  redirect: "/customerdashboard.html"
+                });
+              });
+            });
+          }
 
-      await new Promise((resolve, reject) => {
-        req.session.save(error => error ? reject(error) : resolve());
-      });
-    }
+          if (status !== "active" && status !== "approved") {
+            return res.status(403).json({
+              ok: false,
+              error: "This account is inactive."
+            });
+          }
 
-    return res.json({
-      ok: true,
-      role: "agent",
-      redirect: "/agentdashboard.html",
-      agent: {
-        id: account.id,
-        name: `${account.first_name} ${account.last_name}`,
-        phone: account.phone,
-        email: account.email
+          // Clear any previous customer session when signing in as an agent.
+          if (req.session?.customerId != null) {
+            delete req.session.customerId;
+          }
+
+          return res.json({
+            ok: true,
+            message: "Login successful",
+            role: "agent",
+            redirect: "/agentdashboard.html",
+            agent: {
+              id: account.id,
+              name: `${account.first_name} ${account.last_name}`,
+              phone: account.phone,
+              email: account.email
+            }
+          });
+        });
       }
-    });
+    );
   } catch (error) {
-    console.error("SHARED LOGIN ERROR:", error.code || error.name);
-
+    console.error("LOGIN ERROR:", error.message);
     return res.status(500).json({
       ok: false,
       error: "Could not sign in. Please try again."
     });
   }
 });
+
 
 
 
