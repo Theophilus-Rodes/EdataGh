@@ -1,243 +1,223 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Create Agent Account</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
   <style>
-    :root{
-      --primary:#1FAF6B;
-      --primary-soft:#E9F9F1;
-      --bg:#F8FAF9;
-      --card:#FFFFFF;
-      --text:#0F172A;
-      --muted:#64748B;
-      --border:#E5E7EB;
-      --shadow: 0 18px 40px rgba(2,6,23,.10);
+    :root {
+      --primary: #1faf6b;
+      --primary-soft: #e9f9f1;
+      --bg: #f8faf9;
+      --card: #fff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e5e7eb;
     }
-    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
-    body{
-      margin:0;
-      background:
-        radial-gradient(900px 450px at 20% 10%, rgba(31,175,107,.16), transparent 62%),
-        radial-gradient(900px 520px at 85% 20%, rgba(31,175,107,.10), transparent 65%),
-        var(--bg);
-      color:var(--text);
-      padding:26px 16px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      min-height:100vh;
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 26px 16px;
+      color: var(--text);
+      font-family: Inter, system-ui, sans-serif;
+      background: radial-gradient(ellipse at 20% 10%, #1faf6b29, transparent 62%),
+        radial-gradient(ellipse at 85% 20%, #1faf6b1a, transparent 65%), var(--bg);
     }
-    .wrap{width:min(600px,100%);}
-    .card{
-      background:var(--card);
-      border:1px solid var(--border);
-      border-radius:22px;
-      box-shadow:var(--shadow);
-      overflow:hidden;
+    .wrap { width: min(600px, 100%); min-width: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: 0 18px 40px #0206171a;
+      overflow: hidden;
     }
-    .head{
-      padding:18px 18px 10px;
-      background:linear-gradient(90deg, var(--primary-soft), #fff);
-      border-bottom:1px solid var(--border);
+    .head {
+      padding: 18px 18px 10px;
+      background: linear-gradient(90deg, var(--primary-soft), #fff);
+      border-bottom: 1px solid var(--border);
     }
-    .head-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .logo{height:34px;object-fit:contain}
-    .back{
-      text-decoration:none;
-      border:1px solid var(--border);
-      padding:10px 12px;
-      border-radius:12px;
-      color:var(--text);
-      font-weight:900;
-      background:#fff;
+    .head-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .logo { height: 34px; max-width: 55%; object-fit: contain; }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      background: #fff;
+      font-weight: 800;
+      text-decoration: none;
     }
-    h1{margin:12px 0 6px;font-size:22px;font-weight:1000}
-    .sub{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
-    form{padding:18px}
-    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .row{display:flex;flex-direction:column;gap:8px}
-    .full{grid-column:1 / -1}
-    label{font-size:13px;font-weight:900}
-    input, select, textarea{
-      width:100%;
-      border:1px solid var(--border);
-      border-radius:14px;
-      padding:12px;
-      outline:none;
-      background:#fff;
-      font-weight:600;
-      font-size:14px;
+    h1 { margin: 12px 0 6px; font-size: clamp(1.25rem, 6vw, 1.5rem); }
+    .sub { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    form { padding: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .row { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .full { grid-column: 1 / -1; }
+    label { font-size: 13px; font-weight: 800; }
+    input, select, textarea {
+      width: 100%;
+      min-width: 0;
+      min-height: 48px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+      color: var(--text);
+      font: 600 16px Inter, system-ui, sans-serif;
     }
-    textarea{min-height:86px;resize:vertical}
-    input:focus, select:focus, textarea:focus{
-      border-color:rgba(31,175,107,.65);
-      box-shadow:0 0 0 4px rgba(31,175,107,.12);
+    textarea { min-height: 86px; resize: vertical; }
+    :focus-visible { outline: 2px solid #087a4b; outline-offset: 2px; }
+    .btn {
+      width: 100%;
+      min-height: 52px;
+      border: 0;
+      border-radius: 14px;
+      background: var(--primary);
+      color: #fff;
+      font: 800 1rem Inter, system-ui, sans-serif;
+      cursor: pointer;
+      margin-top: 14px;
     }
-    .btn{
-      width:100%;
-      height:52px;
-      border:0;
-      border-radius:14px;
-      background:var(--primary);
-      color:#fff;
-      font-weight:1000;
-      cursor:pointer;
-      margin-top:14px;
-      transition:.2s ease;
-      box-shadow:0 14px 28px rgba(31,175,107,.20);
+    .btn:disabled { opacity: .65; cursor: wait; }
+    .helper { margin-top: 12px; font-size: 13px; color: var(--muted); text-align: center; }
+    .helper a { display: inline-block; padding: 10px 4px; color: #087a4b; font-weight: 800; }
+    .msg { margin: 14px 18px 0; border-radius: 14px; padding: 12px; font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+    .msg.ok { background: var(--primary-soft); color: #0b3d23; }
+    .msg.err { background: #ffecec; color: #5a1212; }
+    @media (max-width: 620px), (max-height: 620px) {
+      body { align-items: flex-start; padding: 12px 12px max(20px, env(safe-area-inset-bottom)); }
     }
-    .btn:hover{transform:translateY(-1px);filter:brightness(.98)}
-    .helper{margin-top:12px;font-size:13px;color:var(--muted);text-align:center}
-    .helper a{color:var(--primary);font-weight:900;text-decoration:none}
-    .helper a:hover{text-decoration:underline}
-    .msg{
-      display:none;
-      margin:14px 18px 0;
-      border-radius:14px;
-      padding:12px;
-      border:1px solid var(--border);
-      font-weight:800;
-      font-size:13px;
+    @media (max-width: 620px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .card { border-radius: 18px; }
     }
-    .msg.ok{border-color:rgba(31,175,107,.45);background:rgba(31,175,107,.08);color:#0B3D23}
-    .msg.err{border-color:rgba(229,69,69,.45);background:rgba(229,69,69,.08);color:#5A1212}
-    @media(max-width:620px){.grid{grid-template-columns:1fr}}
+    @media (max-width: 360px) {
+      .head, form { padding-inline: 14px; }
+      .msg { margin-inline: 14px; }
+    }
   </style>
 </head>
-
 <body>
-  <div class="wrap">
-    <div class="card">
-      <div class="head">
+  <main class="wrap">
+    <section class="card" aria-labelledby="registerTitle">
+      <header class="head">
         <div class="head-top">
           <img src="EDATA-LOGO.png" class="logo" alt="EDATA Logo">
-          <a class="back" href="login.html">Back</a>
+          <a class="back" href="agentlogin.html">Back</a>
         </div>
-        <h1>Create Account</h1>
+        <h1 id="registerTitle">Create Account</h1>
         <p class="sub">Fill in your details to start selling data bundles.</p>
-      </div>
+      </header>
 
-      <div id="msg" class="msg"></div>
+      <div id="msg" class="msg" role="status" hidden></div>
 
       <form id="registerForm">
         <div class="grid">
           <div class="row">
-            <label>First Name</label>
-            <input name="first_name" placeholder="Enter first name" required>
+            <label for="firstName">First Name</label>
+            <input id="firstName" name="first_name" autocomplete="given-name" placeholder="Enter first name" required>
           </div>
-
           <div class="row">
-            <label>Last Name</label>
-            <input name="last_name" placeholder="Enter last name" required>
+            <label for="lastName">Last Name</label>
+            <input id="lastName" name="last_name" autocomplete="family-name" placeholder="Enter last name" required>
           </div>
-
           <div class="row">
-            <label>Telephone Number</label>
-            <input name="phone" placeholder="e.g. 054xxxxxxx" required>
+            <label for="phone">Telephone Number</label>
+            <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="e.g. 054xxxxxxx" required>
           </div>
-
           <div class="row">
-            <label>Email</label>
-            <input name="email" type="email" placeholder="name@example.com" required>
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
           </div>
-
           <div class="row">
-            <label>Gender</label>
-            <select name="gender" required>
+            <label for="gender">Gender</label>
+            <select id="gender" name="gender" required>
               <option value="">Select gender</option>
               <option>Male</option>
               <option>Female</option>
               <option>Other</option>
             </select>
           </div>
-
           <div class="row full">
-            <label>Address</label>
-            <textarea name="address" placeholder="Enter your address" required></textarea>
+            <label for="address">Address</label>
+            <textarea id="address" name="address" autocomplete="street-address" placeholder="Enter your address" required></textarea>
           </div>
-
           <div class="row">
-            <label>PIN (4 digits)</label>
-            <input name="pin" inputmode="numeric" maxlength="4" placeholder="****" required>
+            <label for="pin">PIN (4 digits)</label>
+            <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" placeholder="****" required>
           </div>
-
           <div class="row">
-            <label>Confirm PIN</label>
-            <input name="confirm_pin" inputmode="numeric" maxlength="4" placeholder="****" required>
+            <label for="confirmPin">Confirm PIN</label>
+            <input id="confirmPin" name="confirm_pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="4" placeholder="****" required>
           </div>
         </div>
 
         <button class="btn" type="submit" id="btn">Create Account</button>
-
-        <div class="helper">
-          Already have an account? <a href="agentlogin.html">Login</a>
-        </div>
+        <div class="helper">Already have an account? <a href="agentlogin.html">Login</a></div>
       </form>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <script>
-    // ✅ Set your backend base URL if needed:
-    // const BASE = "https://yourdomain.com";
-   const API_BASE =
-  location.hostname === "localhost"
-    ? "http://localhost:8080"
-    : "https://edatagh.com/edatagh-backend";
-
-const API_REGISTER = API_BASE + "/api/agent/register";
+    const API_BASE = location.hostname === "localhost"
+      ? "http://localhost:8080"
+      : "https://edatagh.com/edatagh-backend";
+    const API_REGISTER = API_BASE + "/api/agent/register";
 
     const form = document.getElementById("registerForm");
     const msg = document.getElementById("msg");
     const btn = document.getElementById("btn");
 
-    function showMsg(type, text){
-      msg.className = "msg " + (type === "ok" ? "ok" : "err");
+    function showMsg(type, text) {
+      msg.className = "msg " + type;
       msg.textContent = text;
-      msg.style.display = "block";
-      window.scrollTo({top:0, behavior:"smooth"});
+      msg.hidden = false;
+      msg.scrollIntoView({ block: "nearest" });
     }
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (btn.disabled) return;
 
-      const data = Object.fromEntries(new FormData(form).entries());
-
+      const data = Object.fromEntries(new FormData(form));
       if (data.pin !== data.confirm_pin) return showMsg("err", "PINs do not match.");
       if (!/^\d{4}$/.test(data.pin)) return showMsg("err", "PIN must be exactly 4 digits.");
 
       btn.disabled = true;
-      btn.textContent = "Creating...";
+      btn.textContent = "Creating…";
+      msg.hidden = true;
 
-      try{
-        const res = await fetch(API_REGISTER, {
+      try {
+        const response = await fetch(API_REGISTER, {
           method: "POST",
-          headers: { "Content-Type":"application/json" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data)
         });
+        const result = await response.json();
 
-        const out = await res.json();
-
-        if (!out.ok){
-          btn.disabled = false;
-          btn.textContent = "Create Account";
-          return showMsg("err", out.error || "Registration failed.");
+        if (!response.ok || !result.ok) {
+          showMsg("err", result.error || "Registration failed.");
+        } else {
+          showMsg("ok", result.message || "Account created successfully.");
+          form.reset();
+          setTimeout(() => location.assign("agentlogin.html"), 1200);
+          return;
         }
-
-        showMsg("ok", out.message || "Account created successfully.");
-        form.reset();
-
-        setTimeout(()=> window.location.href = "agentlogin.html", 1200);
-
-      }catch(err){
+      } catch {
         showMsg("err", "Network error. Please try again.");
-      }finally{
-        btn.disabled = false;
-        btn.textContent = "Create Account";
       }
+
+      btn.disabled = false;
+      btn.textContent = "Create Account";
     });
   </script>
 </body>

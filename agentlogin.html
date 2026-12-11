@@ -238,6 +238,31 @@
       .divider{margin:0 18px}
       .msg{margin:14px 18px 0}
     }
+
+    body { min-height: 100dvh; }
+    .brand, .wrap { min-width: 0; }
+    .logo { max-width: min(55%, 150px); }
+    .backlink { min-height: 44px; }
+    .field input { font-size: 16px; }
+    #pin { padding-right: 64px; }
+    .eye { width: 44px; height: 44px; }
+    .msg, .support { overflow-wrap: anywhere; }
+
+    @media (max-width: 520px), (max-height: 620px) {
+      body {
+        flex-direction: column;
+        justify-content: flex-start;
+        padding: 12px max(12px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      .topbar { position: static; width: 100%; padding: 0; }
+      .wrap { margin-top: 16px; }
+    }
+
+    @media (max-width: 360px) {
+      .head, .form, .info { padding-inline: 14px; }
+      .divider, .msg { margin-inline: 14px; }
+    }
   </style>
 </head>
 
