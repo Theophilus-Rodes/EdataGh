@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Dashboard | EDATA GH</title>
+<style>
+:root{color-scheme:light;--navy:#101829;--green:#087a4b;--mint:#e5f7ee;--line:#dce7e3;--muted:#536577}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f5f8f7;color:var(--navy);font:1rem/1.5 system-ui,sans-serif}
+button,a{-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:wait}
+a{color:var(--green)}
+:focus-visible{outline:3px solid #20af74;outline-offset:3px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+.bar,main{width:min(100% - 32px,980px);margin:auto}
+.bar{min-height:66px;display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:1.25rem;font-weight:900;letter-spacing:-.04em}
+.brand span{color:var(--green)}
+.icon,.secondary,.primary{border-radius:12px;min-height:44px;padding:8px 14px;font-weight:700}
+.icon,.secondary{border:1px solid var(--line);background:#fff;color:var(--navy)}
+.icon{min-width:44px;font-size:1.25rem}
+.primary{border:0;background:var(--green);color:#fff}
+main{padding:24px 0 50px}
+.hero{background:var(--navy);color:white;border-radius:24px;padding:clamp(20px,5vw,36px)}
+.hero h1{margin:4px 0;font-size:clamp(1.5rem,5vw,2.45rem);line-height:1.2;overflow-wrap:anywhere}
+.hero p{margin:8px 0 0;color:#d1dfda}
+.eyebrow{color:#91e8bb;font-size:.85rem;font-weight:700}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+h2{margin:24px 0 4px;font-size:1.35rem}
+.hint{margin:0 0 14px;color:var(--muted)}
+.networks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.network{display:grid;justify-items:start;align-content:start;gap:10px;text-align:left;min-width:0;border:1px solid var(--line);border-radius:18px;background:#fff;padding:16px;color:var(--navy)}
+.network:hover,.network[aria-pressed="true"]{border-color:var(--green);background:#f0fbf5}
+.mark{display:grid;place-items:center;min-width:48px;height:42px;padding:0 8px;border-radius:11px;background:var(--mint);color:var(--green);font-size:.83rem;font-weight:850}
+.network strong{overflow-wrap:anywhere}
+.network small{color:var(--green);font-weight:700}
+.panel{margin-top:18px;border-radius:18px;border:1px solid var(--line);padding:18px;background:#fff}
+.panel h2{margin:0 0 8px}
+.panel p{margin:6px 0}
+#packages{scroll-margin-top:16px}
+#packageList{list-style:none;padding:0;margin:0}
+#packageList li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+#packageList li:last-child{border:0}
+.price{white-space:nowrap;color:var(--green)}
+.drawer{width:min(360px,calc(100% - 24px));max-width:none;height:100%;max-height:100%;margin:0 0 0 auto;border:0;padding:20px;color:var(--navy);overflow:auto;border-radius:18px 0 0 18px}
+.drawer::backdrop{background:#10182999}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.drawer-head strong{overflow-wrap:anywhere}
+.drawer nav{display:grid;gap:4px;margin:16px 0}
+.drawer nav button{text-align:left;min-height:44px;border:0;border-radius:10px;padding:8px 12px;color:var(--navy);background:#f0f8f4}
+.wallet{margin-top:14px;padding:12px;background:var(--mint);border-radius:12px}
+.notice{background:var(--mint)}
+.notice ul{margin:8px 0 0;padding-left:20px}
+.notice li+li{margin-top:5px}
+@media(max-width:680px){
+  .networks{grid-template-columns:repeat(2,minmax(0,1fr))}
+  main{padding-top:16px}
+}
+@media(max-width:360px){
+  .bar,main{width:calc(100% - 24px)}
+  .network{padding:12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><span>E</span>DATA GH</div>
+    <button class="icon" id="menu" type="button" aria-label="Open customer menu" aria-haspopup="dialog">⋯</button>
+  </div>
+</header>
+<main>
+  <p id="sessionStatus" role="status">Checking your customer session…</p>
+  <div id="dashboard" hidden>
+    <section class="hero" aria-labelledby="welcome">
+      <span class="eyebrow">Customer dashboard</span>
+      <h1 id="welcome">Welcome</h1>
+      <p id="today"></p>
+      <div class="actions">
+        <button class="primary" type="button" data-feature="Load wallet">Load wallet</button>
+        <button class="secondary" type="button" data-feature="Track order">Track order</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="buy">
+      <h2 id="buy" tabindex="-1">Buy data</h2>
+      <p class="hint">Choose a network to see available packages.</p>
+      <div class="networks">
+        <button class="network" type="button" data-network="mtn" aria-pressed="false"><span class="mark">MTN</span><strong>MTN Data</strong><small>View packages →</small></button>
+        <button class="network" type="button" data-network="telecel" aria-pressed="false"><span class="mark">TC</span><strong>Telecel Data</strong><small>View packages →</small></button>
+        <button class="network" type="button" data-network="airteltigo" aria-pressed="false"><span class="mark">AT</span><strong>AirtelTigo</strong><small>View packages →</small></button>
+        <button class="network" type="button" data-network="afa" aria-pressed="false"><span class="mark">AFA</span><strong>AFA</strong><small>View packages →</small></button>
+      </div>
+    </section>
+
+    <section id="packages" class="panel" hidden aria-labelledby="packageTitle">
+      <h2 id="packageTitle" tabindex="-1"></h2>
+      <p id="packageStatus" role="status"></p>
+      <ul id="packageList"></ul>
+      <a href="/index.html">Open the data store</a>
+    </section>
+
+    <section class="panel">
+      <h2>Become an agent</h2>
+      <p>Apply for an agent account to resell data.</p>
+      <button class="secondary" type="button" data-feature="Agent applications">Apply now</button>
+    </section>
+
+    <section class="panel notice">
+      <h2>Before placing an order</h2>
+      <ul>
+        <li>Confirm the recipient number and package before paying.</li>
+        <li>Use an active SIM that supports the selected bundle.</li>
+        <li>Keep your payment reference so you can report a delivery issue.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<dialog class="drawer" id="drawer" aria-label="Customer menu">
+  <div class="drawer-head">
+    <strong id="menuName"></strong>
+    <button class="icon" id="closeMenu" type="button" aria-label="Close menu">×</button>
+  </div>
+  <div class="wallet"><strong>Wallet balance</strong><br>Unavailable</div>
+  <nav aria-label="Dashboard navigation">
+    <button type="button" id="buyLink">Buy Data</button>
+    <button type="button" data-feature="Buy Airtime">Buy Airtime</button>
+    <button type="button" data-feature="Results Checker">Results Checker</button>
+    <button type="button" data-feature="My Orders">My Orders</button>
+    <button type="button" data-feature="Agent applications">Become Agent</button>
+    <button type="button" data-feature="Verify Payment">Verify Payment</button>
+    <button type="button" data-feature="Verify Phone Number">Verify Phone Number</button>
+    <button type="button" data-feature="My Account">My Account</button>
+    <button type="button" data-feature="WhatsApp Group">WhatsApp Group</button>
+  </nav>
+  <button class="secondary" id="logout" type="button">Log out</button>
+  <p id="logoutStatus" role="status"></p>
+</dialog>
+
+<dialog id="featureDialog" class="panel" aria-labelledby="featureTitle">
+  <h2 id="featureTitle"></h2>
+  <p>This feature is coming to the customer dashboard.</p>
+  <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+
+<script>
+const select = selector => document.querySelector(selector);
+const drawer = select("#drawer");
+const dashboard = select("#dashboard");
+const menu = select("#menu");
+const sessionStatus = select("#sessionStatus");
+const loginPage = "/customerlogin.html";
+menu.disabled = true;
+
+const catalog = {
+  mtn: { name: "MTN", url: "/api/mtn-prices" },
+  telecel: { name: "Telecel", url: "/api/telecel-prices" },
+  airteltigo: { name: "AirtelTigo", url: "/api/airteltigo-prices" },
+  afa: { name: "AFA", url: "/api/admin-prices" }
+};
+const money = new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" });
+let packageRequest;
+
+async function loadCustomer() {
+  try {
+    const response = await fetch("/api/customer/me", { cache: "no-store" });
+    if (response.status === 401 || response.status === 403) {
+      location.replace(loginPage);
+      return;
+    }
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error();
+    select("#welcome").textContent = result.name ? "Welcome, " + result.name : "Welcome";
+    select("#menuName").textContent = result.name || "Customer";
+    select("#today").textContent = new Intl.DateTimeFormat("en-GH", {
+      dateStyle: "full", timeZone: "Africa/Accra"
+    }).format(new Date());
+    dashboard.hidden = false;
+    sessionStatus.hidden = true;
+    menu.disabled = false;
+  } catch {
+    sessionStatus.textContent = "Could not open your dashboard. Refresh to try again.";
+  }
+}
+
+async function loadPackages(network) {
+  packageRequest?.abort();
+  const request = new AbortController();
+  packageRequest = request;
+
+  const entry = catalog[network];
+  const panel = select("#packages");
+  const title = select("#packageTitle");
+  const status = select("#packageStatus");
+  const list = select("#packageList");
+  panel.hidden = false;
+  title.textContent = entry.name + " packages";
+  list.replaceChildren();
+  status.textContent = "Loading packages…";
+  title.focus({ preventScroll: true });
+  panel.scrollIntoView({ block: "start" });
+
+  try {
+    const response = await fetch(entry.url, { signal: request.signal, cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok || !result.ok || !Array.isArray(result.rows)) throw new Error();
+    if (request.signal.aborted) return;
+
+    const rows = result.rows.filter(row =>
+      String(row.network).trim().toLowerCase() === network &&
+      String(row.status).trim().toLowerCase() === "active" &&
+      row.price != null && row.price !== "" && Number.isFinite(Number(row.price))
+    ).sort((left, right) => Number(left.price) - Number(right.price));
+
+    for (const row of rows) {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      const price = document.createElement("strong");
+      name.textContent = row.package_name;
+      price.className = "price";
+      price.textContent = money.format(Number(row.price));
+      item.append(name, price);
+      list.append(item);
+    }
+    status.textContent = rows.length ? "" : "No active " + entry.name + " packages are available.";
+  } catch {
+    if (!request.signal.aborted) status.textContent = "Could not load packages. Select the network to try again.";
+  }
+}
+
+const networkButtons = document.querySelectorAll("[data-network]");
+for (const button of networkButtons) {
+  button.addEventListener("click", () => {
+    for (const choice of networkButtons) choice.setAttribute("aria-pressed", String(choice === button));
+    loadPackages(button.dataset.network);
+  });
+}
+
+menu.addEventListener("click", () => drawer.showModal());
+select("#closeMenu").addEventListener("click", () => drawer.close());
+select("#buyLink").addEventListener("click", () => {
+  drawer.close();
+  select("#buy").focus();
+});
+for (const button of document.querySelectorAll("[data-feature]")) {
+  button.addEventListener("click", () => {
+    if (drawer.open) drawer.close();
+    select("#featureTitle").textContent = button.dataset.feature;
+    select("#featureDialog").showModal();
+  });
+}
+select("#logout").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  select("#logoutStatus").textContent = "";
+  try {
+    const response = await fetch("/logout", { method: "POST" });
+    if (!response.ok) throw new Error();
+    location.replace(loginPage);
+  } catch {
+    select("#logoutStatus").textContent = "Could not log out. Please try again.";
+    button.disabled = false;
+  }
+});
+
+loadCustomer();
+</script>
+</body>
+</html>

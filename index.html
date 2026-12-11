@@ -1,470 +1,192 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Buy Data Bundles</title>
-
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browse MTN, Telecel, AirtelTigo and AFA services with EDATA GH.">
+  <title>Buy Data Bundles | EDATA GH</title>
   <style>
-    :root{
-      --primary:#1FAF6B;
-      --primary-soft:#E9F9F1;
-      --bg:#F8FAF9;
-      --card:#FFFFFF;
-      --text:#0F172A;
-      --muted:#64748B;
-      --border:#E5E7EB;
-      --dark:#0B1220;
-      --dark-soft:#111827;
-      --gold:#FACC15;
+    :root {
+      color-scheme: light;
+      --navy: #101829;
+      --green: #087a4b;
+      --mint: #e5f7ee;
+      --muted: #495e63;
+      --line: #d5e4dd;
+      font-family: system-ui, sans-serif;
     }
-
-    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
-    body{margin:0;background:var(--bg);color:var(--text)}
-
-    /* HEADER */
-    .header{
-      background:#fff;
-      border-bottom:1px solid var(--border);
-      padding:14px 20px;
-      position:sticky;
-      top:0;
-      z-index:10;
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--navy); background: #f5faf7; line-height: 1.55; }
+    img { display: block; max-width: 100%; }
+    a { color: inherit; }
+    button { font: inherit; cursor: pointer; }
+    :focus-visible { outline: 3px solid #129e68; outline-offset: 4px; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+    .intro { background: radial-gradient(ellipse at 14% 0%, #d7f0e6, transparent 73%); }
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding-block: 20px;
     }
-
-    .brand{
-      max-width:1100px;
-      margin:auto;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
+    .brand img { width: 118px; height: 39px; object-fit: contain; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .button {
+      display: inline-flex; justify-content: center; align-items: center;
+      gap: 10px; min-height: 44px; padding: 10px 18px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: #fff; color: var(--navy); font-weight: 750; text-decoration: none;
+      transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
     }
-
-    /* ✅ right side buttons (Contact + Login) */
-    .header-actions{
-      display:flex;
-      gap:10px;
-      align-items:center;
+    .button:hover { background: var(--mint); transform: translateY(-2px); }
+    .button.primary { background: var(--green); color: #fff; border-color: var(--green); }
+    .button.primary:hover { background: #076540; box-shadow: 0 10px 24px #087a4b36; }
+    .contact-button { border-color: transparent; background: transparent; }
+    .hero {
+      display: grid; grid-template-columns: 1.12fr .88fr; align-items: center;
+      gap: clamp(26px, 6vw, 88px); padding-block: clamp(32px, 7vw, 90px) 54px;
     }
-
-    .contact-btn{
-      border:1px solid var(--border);
-      background:#fff;
-      color:var(--text);
-      padding:10px 14px;
-      border-radius:12px;
-      font-weight:700;
-      cursor:pointer;
-      transition:.2s ease;
-      white-space:nowrap;
+    .hero-copy { animation: enter 560ms ease-out both; }
+    .label { margin: 0 0 16px; color: var(--green); font-weight: 750; }
+    h1 { margin: 0; font-size: clamp(2.35rem, 6vw, 4.65rem); line-height: 1; letter-spacing: -.055em; }
+    h1 span { display: block; color: var(--green); }
+    .description { margin: 22px 0 26px; color: var(--muted); max-width: 45ch; font-size: clamp(1rem, 2vw, 1.15rem); }
+    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .hero-actions .button { min-height: 52px; padding-inline: 24px; }
+    .network-list { display: flex; gap: 8px; flex-wrap: wrap; list-style: none; padding: 0; margin: 24px 0 0; }
+    .network-list li { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: .83rem; font-weight: 700; }
+    .preview {
+      position: relative; display: grid; place-items: center; margin: 0; padding: 38px 20px;
+      background: linear-gradient(145deg, #bdebd7, #e9f8ef 62%, #cceddc);
+      border: 1px solid #cce5db; border-radius: 30px; overflow: hidden;
+      animation: enter 660ms 100ms ease-out both;
     }
-    .contact-btn:hover{
-      border-color:var(--primary);
-      box-shadow:0 10px 20px rgba(0,0,0,.06);
-      transform:translateY(-1px);
+    .device {
+      width: min(100%, 285px); border: 7px solid var(--navy); border-radius: 30px;
+      background: #fff; padding: 20px 15px 18px; box-shadow: 0 22px 42px #10251e29;
     }
-
-    /* ✅ Login button style */
-    .login-btn{
-      border:0;
-      background:var(--primary);
-      color:#fff;
-      padding:10px 14px;
-      border-radius:12px;
-      font-weight:800;
-      cursor:pointer;
-      transition:.2s ease;
-      white-space:nowrap;
+    .device-brand { font-size: .8rem; font-weight: 850; }
+    .device h2 { margin: 10px 0 12px; font-size: 1.25rem; }
+    .preview-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px; margin-top: 7px; background: #edf8f2; border-radius: 10px; font-size: .83rem; }
+    .preview-row img { width: 35px; height: 26px; object-fit: contain; }
+    figcaption { margin-top: 12px; color: #275b49; font-size: .8rem; }
+    @keyframes enter { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    footer { background: var(--navy); color: #fff; padding-block: 36px 24px; }
+    .footer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    footer h2 { font-size: 1.1rem; margin: 0 0 8px; color: #a8eec8; }
+    footer p, footer ul { margin: 0; color: #dbe4e8; }
+    footer ul { padding-left: 18px; }
+    .copyright { margin-top: 24px; font-size: .85rem; }
+    dialog { width: min(470px, calc(100% - 28px)); padding: 22px; border: 1px solid var(--line); border-radius: 22px; color: var(--navy); }
+    dialog::backdrop { background: #101829a0; }
+    .dialog-top, .contact-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .dialog-top h2 { margin: 0; font-size: 1.2rem; }
+    .contact-row { padding-top: 14px; }
+    .contact-row small { display: block; color: var(--muted); }
+    @media (max-width: 720px) {
+      .hero, .footer-grid { grid-template-columns: 1fr; }
+      .hero { gap: 28px; padding-block: 22px 36px; }
+      .hero-actions { display: grid; }
+      .preview { padding: 26px 15px 17px; }
     }
-    .login-btn:hover{
-      filter:brightness(.98);
-      transform:translateY(-1px);
-      box-shadow:0 10px 20px rgba(0,0,0,.08);
+    @media (max-width: 380px) {
+      .wrap { width: calc(100% - 28px); }
+      .brand img { width: 91px; }
+      .header-actions .button { padding-inline: 11px; }
     }
-
-    /* HERO */
-    .hero{
-      max-width:1100px;
-      margin:30px auto 10px;
-      padding:0 20px;
-      text-align:center;
-    }
-
-    .hero h1{margin:0 0 10px;font-size:30px;font-weight:700}
-    .hero p{margin:0;color:var(--muted);font-size:15px;line-height:1.6}
-
-    /* GRID */
-    .grid{
-      max-width:1100px;
-      margin:30px auto;
-      padding:0 20px;
-      display:grid;
-      grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-      gap:20px;
-    }
-
-    .card{
-      background:var(--card);
-      border-radius:18px;
-      padding:24px;
-      border:1px solid var(--border);
-      cursor:pointer;
-      transition:.25s ease;
-      display:flex;
-      flex-direction:column;
-      justify-content:space-between;
-    }
-
-    .card:hover{
-      transform:translateY(-4px);
-      box-shadow:0 15px 30px rgba(0,0,0,.08);
-      border-color:var(--primary);
-    }
-
-    .top{display:flex;align-items:center;gap:14px}
-    .icon{
-      width:56px;height:56px;border-radius:14px;
-      background:var(--primary-soft);
-      display:flex;align-items:center;justify-content:center;
-      flex-shrink:0;
-    }
-    .icon img{width:34px;height:34px;object-fit:contain}
-
-    .card h3{margin:0;font-size:18px}
-    .card p{margin:6px 0 0;font-size:13px;color:var(--muted)}
-
-    .action{
-      margin-top:22px;
-      align-items:center;
-      justify-content:space-between;
-      color:var(--primary);
-      font-weight:600;
-      font-size:14px;
-      text-align: center;
-    }
-
-    /* CONTACT MODAL */
-    .overlay{
-      position:fixed;
-      inset:0;
-      background:rgba(15,23,42,.55);
-      display:none;
-      align-items:center;
-      justify-content:center;
-      padding:18px;
-      z-index:1000;
-    }
-
-    .modal{
-      width:min(520px, 100%);
-      background:#fff;
-      border-radius:18px;
-      border:1px solid var(--border);
-      box-shadow:0 20px 50px rgba(0,0,0,.18);
-      overflow:hidden;
-      animation:pop .16s ease;
-    }
-
-    @keyframes pop{
-      from{transform:scale(.97); opacity:.6}
-      to{transform:scale(1); opacity:1}
-    }
-
-    .modal-head{
-      padding:14px 16px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      border-bottom:1px solid var(--border);
-      background:linear-gradient(90deg, var(--primary-soft), #fff);
-    }
-
-    .modal-title{
-      font-weight:800;
-      font-size:15px;
-      margin:0;
-    }
-
-    .close-btn{
-      border:0;
-      background:#fff;
-      border:1px solid var(--border);
-      width:36px;height:36px;
-      border-radius:12px;
-      cursor:pointer;
-      font-weight:900;
-    }
-
-    .modal-body{padding:16px}
-
-    .contact-row{
-      display:flex;
-      gap:10px;
-      align-items:flex-start;
-      justify-content:space-between;
-      border:1px solid var(--border);
-      border-radius:14px;
-      padding:12px;
-      margin-bottom:10px;
-      background:#fff;
-    }
-
-    .contact-row b{
-      display:block;
-      margin-bottom:4px;
-      font-size:13px;
-    }
-    .contact-row span{
-      font-size:13px;
-      color:var(--muted);
-    }
-
-    .linkbtn{
-      border:0;
-      background:var(--primary);
-      color:#fff;
-      padding:10px 12px;
-      border-radius:12px;
-      font-weight:800;
-      cursor:pointer;
-      white-space:nowrap;
-      text-decoration:none;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-    }
-    .linkbtn:hover{filter:brightness(.98)}
-    .linkbtn.ghost{
-      background:#fff;
-      color:var(--text);
-      border:1px solid var(--border);
-    }
-
-    .modal-footer{
-      padding:14px 16px;
-      border-top:1px solid var(--border);
-      display:flex;
-      gap:10px;
-      justify-content:flex-end;
-      background:#fafafa;
-    }
-
-    /* FOOTER */
-    .footer{
-      background:linear-gradient(180deg,var(--dark),var(--dark-soft));
-      padding:50px 20px;
-      margin-top:60px;
-    }
-
-    .footer-wrap{
-      max-width:1100px;
-      margin:auto;
-      display:grid;
-      grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
-      gap:24px;
-    }
-
-    .footer-card{
-      background:rgba(255,255,255,.03);
-      border:1px solid rgba(255,255,255,.08);
-      border-radius:18px;
-      padding:22px;
-      color:#fff;
-    }
-
-    .footer-card h3{
-      margin:0 0 12px;
-      font-size:15px;
-      font-weight:700;
-      color:var(--gold);
-    }
-
-    .footer-card ul{
-      margin:0;
-      padding-left:18px;
-      font-size:13px;
-      line-height:1.7;
-      color:#E5E7EB;
-    }
-
-    .footer-card p{
-      font-size:13px;
-      line-height:1.7;
-      color:#E5E7EB;
-      margin:0;
-    }
-
-    .footer-bottom{
-      margin-top:30px;
-      text-align:center;
-      font-size:12px;
-      color:#9CA3AF;
-    }
-
-    @media(max-width:600px){
-      .hero h1{font-size:24px}
-      .card{padding:20px}
-      .contact-row{flex-direction:column; align-items:stretch}
-      .linkbtn{width:100%}
-      .modal-footer{flex-direction:column}
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .button:hover { transform: none; }
     }
   </style>
 </head>
-
 <body>
+  <div class="intro">
+    <header class="wrap header">
+      <a class="brand" href="./index.html"><img src="EDATA-LOGO.png" alt="EDATA GH"></a>
+      <div class="header-actions">
+        <button class="button contact-button" type="button" id="contactButton" aria-haspopup="dialog">Contact</button>
+        <a class="button" href="./customerlogin.html">Log in</a>
+      </div>
+    </header>
 
-<header class="header">
-  <div class="brand">
-    <img src="EDATA-LOGO.png" alt="EDATA Logo" style="height:40px;object-fit:contain;">
-
-    <!-- ✅ Contact + Login side-by-side -->
-    <div class="header-actions">
-      <button class="contact-btn" id="contactBtn">Contact</button>
-      <button class="login-btn" id="loginBtn">Login</button>
-    </div>
-  </div>
-</header>
-
-<section class="hero">
-  <h1>EDATA AGENT PLATFORM</h1>
-  <p>Professional platform for selling MTN, AirtelTigo, and Telecel data bundles with instant delivery and competitive rates</p>
-</section>
-
-<section class="grid">
-  <div class="card">
-    <div class="top">
-      <div class="icon"><img src="MTN.png" alt="MTN"></div>
-      <div><h3>MTN</h3><p>Data Bundles</p></div>
-    </div>
-    <div class="action"><span>✔Available</span></div>
-  </div>
-
-  <div class="card">
-    <div class="top">
-      <div class="icon"><img src="TL.png" alt="Telecel"></div>
-      <div><h3>Telecel</h3><p>Data Bundle</p></div>
-    </div>
-    <div class="action"><span>✔Available</span></div>
-  </div>
-
-  <div class="card">
-    <div class="top">
-      <div class="icon"><img src="AT.png" alt="AirtelTigo"></div>
-      <div><h3>AirtelTigo</h3><p>Data Bundle</p></div>
-    </div>
-    <div class="action"><span>✔Available</span></div>
-  </div>
-
-  <div class="card">
-    <div class="top">
-      <div class="icon"><img src="afa.png" alt="AFA"></div>
-      <div><h3>AFA</h3><p>Afa Bundle</p></div>
-    </div>
-    <div class="action"><span>✔Available</span></div>
-  </div>
-</section>
-
-<!-- ✅ Contact Modal -->
-<div class="overlay" id="overlay">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="contactTitle">
-    <div class="modal-head">
-      <div class="modal-title" id="contactTitle">Contact Support</div>
-      <button class="close-btn" id="closeModal" aria-label="Close">✕</button>
-    </div>
-
-    <div class="modal-body">
-      <div class="contact-row">
-        <div>
-          <b>Click to join WhatsApp group</b>
-          <span>Join our official support group.</span>
+    <main class="wrap hero">
+      <div class="hero-copy">
+        <p class="label">Data bundles for Ghana</p>
+        <h1>Buy data for <span>your network</span></h1>
+        <p class="description">Browse MTN, Telecel and AirtelTigo bundles, or check AFA offers from your EDATA GH customer dashboard.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="./customerlogin.html">Browse data bundles <span aria-hidden="true">→</span></a>
+          <a class="button" href="./customerlogin.html">I have an account</a>
         </div>
-        <a class="linkbtn" target="_blank" rel="noopener"
-           href="https://chat.whatsapp.com/G6IOmDB9WLgGhhhOvoVcZB">Join Group</a>
+        <ul class="network-list" aria-label="Networks and services">
+          <li>MTN</li><li>Telecel</li><li>AirtelTigo</li><li>AFA</li>
+        </ul>
       </div>
 
-      <div class="contact-row">
-        <div>
-          <b>Call line</b>
-          <span>0502888235</span>
+      <figure class="preview">
+        <div class="device" aria-hidden="true">
+          <div class="device-brand">EDATA GH</div>
+          <h2>Buy data</h2>
+          <div class="preview-row"><strong>MTN Data</strong><img src="MTN.png" alt=""></div>
+          <div class="preview-row"><strong>Telecel Data</strong><img src="TL.png" alt=""></div>
+          <div class="preview-row"><strong>AirtelTigo Data</strong><img src="AT.png" alt=""></div>
+          <div class="preview-row"><strong>AFA</strong><img src="afa.png" alt=""></div>
         </div>
-        <a class="linkbtn ghost" href="tel:0502888235">Call</a>
+        <figcaption>Customer dashboard preview</figcaption>
+      </figure>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <div class="footer-grid">
+        <section>
+          <h2>Before placing an order</h2>
+          <ul>
+            <li>Use an active SIM on the network you select.</li>
+            <li>Check the recipient number before paying.</li>
+            <li>Turbonet, Merchant, EVD, broadband, blacklisted and roaming SIMs are unsupported.</li>
+          </ul>
+        </section>
+        <section>
+          <h2>About EDATA GH</h2>
+          <p>EDATA GH offers mobile data bundles for MTN, Telecel and AirtelTigo customers in Ghana.</p>
+        </section>
       </div>
-
-      <div class="contact-row">
-        <div>
-          <b>Chat on WhatsApp</b>
-          <span>0502888637</span>
-        </div>
-        <a class="linkbtn ghost" target="_blank" rel="noopener"
-           href="https://wa.me/233502888637">Chat</a>
-      </div>
+      <p class="copyright">© 2026 EDATA Ghana</p>
     </div>
+  </footer>
 
-    <div class="modal-footer">
-      <button class="linkbtn ghost" id="doneBtn">Done</button>
+  <dialog id="contactDialog" aria-labelledby="contactTitle">
+    <div class="dialog-top">
+      <h2 id="contactTitle">Contact support</h2>
+      <form method="dialog"><button class="button" aria-label="Close contact support">Close</button></form>
     </div>
-  </div>
-</div>
-
-<!-- ✅ FOOTER SECTION -->
-<footer class="footer">
-  <div class="footer-wrap">
-    <div class="footer-card">
-      <h3>Our DATA REQUEST DOESN’T support:</h3>
-      <ul>
-        <li>Turbonet SIM</li>
-        <li>Merchant SIM</li>
-        <li>EVD SIM</li>
-        <li>Broadband SIM</li>
-        <li>Blacklisted SIM</li>
-        <li>Roaming SIM</li>
-        <li>Different Network</li>
-        <li>Wrong Number</li>
-        <li>Inactive Number</li>
-      </ul>
+    <div class="contact-row">
+      <div><strong>WhatsApp group</strong><small>Join the support group</small></div>
+      <a class="button" href="https://chat.whatsapp.com/G6IOmDB9WLgGhhhOvoVcZB" target="_blank" rel="noopener">Join</a>
     </div>
-
-    <div class="footer-card">
-      <h3>About This Store</h3>
-      <p>
-        This is a public data bundle store where you can purchase affordable
-        data packages for all major networks in Ghana. All transactions are
-        secure and data is delivered instantly to your phone number.
-      </p>
+    <div class="contact-row">
+      <div><strong>Call support</strong><small>0502888235</small></div>
+      <a class="button" href="tel:0502888235">Call</a>
     </div>
-  </div>
-
-  <div class="footer-bottom">
-    © 2026 EDATA Ghana • Fast • Secure • Reliable
-  </div>
-</footer>
-
-<script>
-  function go(page){ window.location.href = page; }
-
-  // ✅ Contact Modal logic
-  const overlay = document.getElementById("overlay");
-  const contactBtn = document.getElementById("contactBtn");
-  const closeModal = document.getElementById("closeModal");
-  const doneBtn = document.getElementById("doneBtn");
-
-  function openContact(){ overlay.style.display = "flex"; }
-  function closeContact(){ overlay.style.display = "none"; }
-
-  contactBtn.addEventListener("click", openContact);
-  closeModal.addEventListener("click", closeContact);
-  doneBtn.addEventListener("click", closeContact);
-
-  overlay.addEventListener("click", (e) => { if(e.target === overlay) closeContact(); });
-  window.addEventListener("keydown", (e) => { if(e.key === "Escape") closeContact(); });
-
-  // ✅ Login button action (change login.html to your real login page)
-  const loginBtn = document.getElementById("loginBtn");
-  loginBtn.addEventListener("click", () => go("agentlogin.html"));
-</script>
-
+    <div class="contact-row">
+      <div><strong>WhatsApp chat</strong><small>0502888637</small></div>
+      <a class="button" href="https://wa.me/233502888637" target="_blank" rel="noopener">Chat</a>
+    </div>
+  </dialog>
+  <script>
+    const contactDialog = document.getElementById("contactDialog");
+    document.getElementById("contactButton").addEventListener("click", () => {
+      contactDialog.showModal();
+    });
+    contactDialog.addEventListener("click", event => {
+      if (event.target !== contactDialog) return;
+      const bounds = contactDialog.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+          event.clientY < bounds.top || event.clientY >= bounds.bottom) {
+        contactDialog.close();
+      }
+    });
+  </script>
 </body>
 </html>

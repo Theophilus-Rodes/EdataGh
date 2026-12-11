@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Login | EDATA GH</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #101829;
+      --green: #087a4b;
+      --mint: #e5f7ee;
+      --white: #fff;
+      --border: #dce4e3;
+      --muted: #536577;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      color: var(--navy);
+      background: #f5f8f7;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    header {
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+    }
+    nav {
+      max-width: 1140px;
+      margin: auto;
+      padding: 18px clamp(20px, 5vw, 48px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    a { color: var(--green); font-weight: 700; }
+    .brand { color: var(--navy); text-decoration: none; font-size: 1.25rem; letter-spacing: -.04em; }
+    .brand span { color: var(--green); }
+    .home { text-decoration: none; border: 1px solid var(--border); border-radius: 12px; padding: 8px 14px; }
+    main {
+      display: grid;
+      place-items: center;
+      padding: 44px 18px;
+      background: radial-gradient(ellipse at 50% 0%, var(--mint), transparent 70%);
+    }
+    section {
+      width: min(100%, 460px);
+      padding: clamp(22px, 6vw, 40px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: var(--white);
+      box-shadow: 0 16px 40px #1018290d;
+    }
+    h1 { margin: 0; font-size: clamp(1.7rem, 7vw, 2.2rem); letter-spacing: -.05em; }
+    p { margin: 6px 0 24px; color: var(--muted); }
+    form { display: grid; gap: 18px; }
+    label { display: block; margin-bottom: 6px; font-weight: 700; }
+    input, button { font: inherit; }
+    input {
+      width: 100%;
+      min-height: 49px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
+      color: var(--navy);
+    }
+    .pin-field { position: relative; }
+    .pin-field input { padding-right: 80px; }
+    .toggle {
+      position: absolute;
+      right: 5px;
+      top: 5px;
+      bottom: 5px;
+      padding: 0 12px;
+      color: var(--green);
+      background: var(--mint);
+      border: 0;
+      border-radius: 8px;
+    }
+    button { cursor: pointer; font-weight: 700; }
+    .submit { min-height: 50px; background: var(--green); color: white; border: 0; border-radius: 12px; }
+    .submit:disabled { opacity: .65; cursor: wait; }
+    :focus-visible { outline: 3px solid #20af74; outline-offset: 3px; }
+    .feedback { margin: 0; padding: 12px; border-radius: 10px; background: #fff0ed; color: #8b261b; }
+    .feedback.agent { background: var(--mint); color: #075437; }
+    footer { text-align: center; background: var(--navy); color: var(--white); padding: 20px; }
+
+    /* Follow the visible viewport as mobile browser controls expand or collapse. */
+body {
+  min-height: 100dvh;
+}
+
+main {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  nav {
+    padding: 12px 16px;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .brand {
+    font-size: 1.1rem;
+    white-space: nowrap;
+  }
+
+  .home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+
+  main {
+    place-items: start center;
+    padding: 24px 14px 32px;
+  }
+
+  section {
+    width: 100%;
+    max-width: 460px;
+    min-width: 0;
+    padding: 22px 18px;
+    border-radius: 18px;
+  }
+
+  form {
+    gap: 16px;
+  }
+
+  input {
+    min-width: 0;
+    min-height: 54px;
+    font-size: 16px; /* Avoids automatic input zoom on iPhone. */
+  }
+
+  .toggle {
+    min-width: 58px;
+    min-height: 44px;
+  }
+
+  .submit {
+    width: 100%;
+    min-height: 52px;
+  }
+
+  footer {
+    padding: 14px 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  nav {
+    padding-inline: 12px;
+  }
+
+  main {
+    padding-inline: 10px;
+  }
+
+  section {
+    padding-inline: 14px;
+  }
+}
+  </style>
+</head>
+<body>
+  <header>
+    <nav aria-label="Main navigation">
+      <a class="brand" href="/index.html"><span>E</span>DATA GH</a>
+      <a class="home" href="/index.html">Back to store</a>
+    </nav>
+  </header>
+  <main>
+    <section aria-labelledby="title">
+      <h1 id="title">Customer Login</h1>
+      <p>Enter your phone number and PIN to sign in.</p>
+      <form id="login" method="post" action="/api/customer/login">
+        <div>
+          <label for="phone">Phone number</label>
+          <input id="phone" name="phone" type="tel" autocomplete="username"
+                 placeholder="024 123 4567" maxlength="20" required>
+        </div>
+        <div>
+          <label for="pin">Four-digit PIN</label>
+          <div class="pin-field">
+            <input id="pin" name="pin" type="password" inputmode="numeric"
+                   autocomplete="current-password" pattern="[0-9]{4}" maxlength="4" required>
+            <button class="toggle" id="toggle" type="button" aria-controls="pin">Show</button>
+          </div>
+        </div>
+        <p class="feedback" id="feedback" role="alert" hidden></p>
+        <button class="submit" id="submit" type="submit">Log in</button>
+      </form>
+    </section>
+  </main>
+  <footer>EDATA GH</footer>
+  <script>
+    const form = document.querySelector("#login");
+    const pin = document.querySelector("#pin");
+    const toggle = document.querySelector("#toggle");
+    const submit = document.querySelector("#submit");
+    const feedback = document.querySelector("#feedback");
+
+    toggle.addEventListener("click", () => {
+      const showPin = pin.type === "password";
+      pin.type = showPin ? "text" : "password";
+      toggle.textContent = showPin ? "Hide" : "Show";
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+
+      submit.disabled = true;
+      submit.textContent = "Signing in…";
+      feedback.hidden = true;
+      feedback.textContent = "";
+
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(Object.fromEntries(new FormData(form)))
+        });
+        const result = await response.json();
+
+        if (response.ok && result.ok) {
+          window.location.assign(result.redirect);
+          return;
+        }
+
+        feedback.classList.toggle("agent", result.code === "USE_AGENT_LOGIN");
+        feedback.textContent = result.message || "Could not sign in. Please try again.";
+      } catch {
+        feedback.classList.remove("agent");
+        feedback.textContent = "Could not reach the login service. Please try again.";
+      } finally {
+        feedback.hidden = !feedback.textContent;
+        submit.disabled = false;
+        submit.textContent = "Log in";
+      }
+    });
+  </script>
+</body>
+</html>
