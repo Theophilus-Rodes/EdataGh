@@ -6876,6 +6876,275 @@ app.get("/api/customer/me", async (req, res) => {
 
 
 
+app.post("/api/customer/checkout", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const customerId = req.session?.customerId;
+  if (!customerId) {
+    return res.status(401).json({ ok: false, message: "Please sign in again." });
+  }
+
+  const {
+    method,
+    package_id,
+    recipient_number,
+    momo_number,
+    otp_session_id,
+    request_id
+  } = req.body || {};
+
+  const recipient = normalizePhoneToE164Ghana(recipient_number);
+  const momo = method === "momo" ? normalizePhoneToE164Ghana(momo_number) : null;
+  const switchCode = momo ? getSwitchCode(detectMomoNetwork(momo)) : null;
+
+  if (
+    !["wallet", "momo"].includes(method) ||
+    !Number.isSafeInteger(Number(package_id)) ||
+    Number(package_id) < 1 ||
+    !/^\+233\d{9}$/.test(recipient || "") ||
+    !/^[a-f0-9-]{36}$/i.test(String(request_id || ""))
+  ) {
+    return res.status(422).json({
+      ok: false,
+      message: "Check the selected package and recipient number."
+    });
+  }
+
+  if (
+    method === "momo" &&
+    (!/^\+233\d{9}$/.test(momo || "") || !switchCode || !otp_session_id)
+  ) {
+    return res.status(422).json({
+      ok: false,
+      message: "Verify a supported MoMo number first."
+    });
+  }
+
+  const reference = "CUST-" + crypto.createHash("sha256")
+    .update(JSON.stringify([customerId, request_id]))
+    .digest("hex")
+    .slice(0, 20);
+
+  let conn;
+  let pkg;
+
+  try {
+    conn = await db.promise().getConnection();
+    await conn.beginTransaction();
+
+    const [accounts] = await conn.query(
+      "SELECT status FROM agents WHERE id = ? FOR UPDATE",
+      [customerId]
+    );
+
+    if (String(accounts[0]?.status).trim().toLowerCase() !== "pending") {
+      await conn.rollback();
+      return res.status(403).json({
+        ok: false,
+        message: "Customer access is unavailable."
+      });
+    }
+
+    const [prior] = await conn.query(
+      `SELECT status, momo_number FROM orders
+       WHERE transaction_id = ? AND vendor_id = ? LIMIT 1`,
+      [reference, customerId]
+    );
+
+    if (prior.length) {
+      await conn.commit();
+      return res.json({
+        ok: true,
+        transaction_id: reference,
+        status: prior[0].status,
+        method: prior[0].momo_number ? "momo" : "wallet"
+      });
+    }
+
+    const [packages] = await conn.query(
+      `SELECT id, network, package_name, price FROM admin_prices
+       WHERE id = ? AND LOWER(TRIM(status)) = 'active' LIMIT 1`,
+      [package_id]
+    );
+
+    pkg = packages[0];
+
+    if (!pkg || !Number.isFinite(Number(pkg.price)) || Number(pkg.price) <= 0) {
+      await conn.rollback();
+      return res.status(409).json({
+        ok: false,
+        message: "This package is no longer available."
+      });
+    }
+
+    if (method === "wallet") {
+      const [debit] = await conn.query(
+        "UPDATE agents SET balance = balance - ? WHERE id = ? AND balance >= ?",
+        [pkg.price, customerId, pkg.price]
+      );
+
+      if (debit.affectedRows !== 1) {
+        await conn.rollback();
+        return res.status(409).json({
+          ok: false,
+          message: "Insufficient wallet balance."
+        });
+      }
+    } else {
+      const [otp] = await conn.query(
+        `UPDATE momo_otp_sessions SET consumed_at = NOW()
+         WHERE session_id = ? AND momo_e164 = ? AND consumed_at IS NULL
+           AND verified_until > NOW()`,
+        [String(otp_session_id), momo]
+      );
+
+      if (otp.affectedRows !== 1) {
+        await conn.rollback();
+        return res.status(409).json({
+          ok: false,
+          message: "Send and verify a new OTP before trying again."
+        });
+      }
+    }
+
+    await conn.query(
+      `INSERT INTO orders
+       (transaction_id, vendor_id, network, package_id, package_name,
+        amount, recipient_number, momo_number, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        reference,
+        customerId,
+        String(pkg.network).trim().toLowerCase(),
+        pkg.id,
+        pkg.package_name,
+        pkg.price,
+        normalizePhone(recipient),
+        momo ? normalizePhone(momo) : "",
+        method === "wallet" ? "approved" : "pending"
+      ]
+    );
+
+    await conn.commit();
+  } catch (error) {
+    if (conn) await conn.rollback().catch(() => {});
+    console.error("CUSTOMER CHECKOUT ERROR:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Checkout could not be confirmed. Retry this same purchase."
+    });
+  } finally {
+    if (conn) conn.release();
+  }
+
+  if (method === "wallet") {
+    return res.json({ ok: true, transaction_id: reference, status: "approved", method });
+  }
+
+  try {
+    const prompt = await axios.post(THETELLER.endpoint, {
+      amount: thetellerAmount12(pkg.price),
+      processing_code: "000200",
+      transaction_id: reference,
+      desc: "EDATA Bundle - " + pkg.package_name,
+      merchant_id: THETELLER.merchantId,
+      subscriber_number: formatMsisdnForTheTeller(momo),
+      "r-switch": switchCode,
+      redirect_url: process.env.THETELLER_REDIRECT_URL ||
+        "https://edatagh.com/payment-callback"
+    }, {
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${THETELLER.basicToken}`,
+        "Cache-Control": "no-cache"
+      },
+      timeout: 30000
+    });
+
+    const promptStatus = String(prompt.data?.status ?? prompt.data?.Status ?? "")
+      .trim()
+      .toLowerCase();
+
+    if (["failed", "declined", "rejected", "cancelled", "canceled"].includes(promptStatus)) {
+      const [update] = await db.promise().query(
+        `UPDATE orders SET status = 'failed'
+         WHERE vendor_id = ? AND transaction_id = ? AND status = 'pending'`,
+        [customerId, reference]
+      );
+
+      if (update.affectedRows) {
+        return res.json({ ok: true, transaction_id: reference, status: "failed", method });
+      }
+    }
+  } catch (error) {
+    // The provider may have sent the prompt before the request timed out.
+    console.error("CUSTOMER MOMO PROMPT ERROR:", error.code || error.name);
+  }
+
+  return res.json({ ok: true, transaction_id: reference, status: "pending", method });
+});
+
+app.get("/api/customer/checkout/:reference", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const customerId = req.session?.customerId;
+  if (!customerId) {
+    return res.status(401).json({ ok: false, message: "Please sign in again." });
+  }
+
+  const reference = req.params.reference;
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT status, momo_number FROM orders
+       WHERE transaction_id = ? AND vendor_id = ? LIMIT 1`,
+      [reference, customerId]
+    );
+
+    const order = rows[0];
+
+    if (!order) {
+      return res.status(404).json({ ok: false, message: "Order not found." });
+    }
+
+    if (order.momo_number && ["pending", "expired"].includes(order.status)) {
+      const result = await fetchTheTellerStatus(reference);
+      const status = result.failed ? "failed" : result.approved ? "approved" : null;
+
+      if (status) {
+        await db.promise().query(
+          `UPDATE orders SET status = ?, raw_status = ?
+           WHERE transaction_id = ? AND vendor_id = ?
+             AND status IN ('pending', 'expired')`,
+          [status, JSON.stringify(result.raw), reference, customerId]
+        );
+      }
+
+      const [latest] = await db.promise().query(
+        `SELECT status FROM orders
+         WHERE transaction_id = ? AND vendor_id = ? LIMIT 1`,
+        [reference, customerId]
+      );
+
+      if (!latest.length) {
+        return res.status(404).json({ ok: false, message: "Order not found." });
+      }
+
+      return res.json({ ok: true, status: latest[0].status });
+    }
+
+    return res.json({ ok: true, status: order.status });
+  } catch (error) {
+    console.error("CUSTOMER PAYMENT CHECK ERROR:", error.code || error.name);
+    return res.status(503).json({
+      ok: false,
+      message: "Payment status is temporarily unavailable. Check again."
+    });
+  }
+});
+
+
 
 app.listen(PORT, () => {
   console.log(`EDATA server running on port ${PORT}`);
