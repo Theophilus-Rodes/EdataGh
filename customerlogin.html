@@ -18,6 +18,7 @@
     body {
       margin: 0;
       min-height: 100vh;
+      min-height: 100dvh;
       display: grid;
       grid-template-rows: auto 1fr auto;
       color: var(--navy);
@@ -43,6 +44,7 @@
     .brand span { color: var(--green); }
     .home { text-decoration: none; border: 1px solid var(--border); border-radius: 12px; padding: 8px 14px; }
     main {
+      min-width: 0;
       display: grid;
       place-items: center;
       padding: 44px 18px;
@@ -89,88 +91,30 @@
     .feedback { margin: 0; padding: 12px; border-radius: 10px; background: #fff0ed; color: #8b261b; }
     .feedback.agent { background: var(--mint); color: #075437; }
     footer { text-align: center; background: var(--navy); color: var(--white); padding: 20px; }
-
-    /* Follow the visible viewport as mobile browser controls expand or collapse. */
-body {
-  min-height: 100dvh;
-}
-
-main {
-  min-width: 0;
-}
-
-@media (max-width: 600px) {
-  nav {
-    padding: 12px 16px;
-    gap: 10px;
-    flex-wrap: nowrap;
-  }
-
-  .brand {
-    font-size: 1.1rem;
-    white-space: nowrap;
-  }
-
-  .home {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 8px 12px;
-    font-size: 0.875rem;
-    white-space: nowrap;
-  }
-
-  main {
-    place-items: start center;
-    padding: 24px 14px 32px;
-  }
-
-  section {
-    width: 100%;
-    max-width: 460px;
-    min-width: 0;
-    padding: 22px 18px;
-    border-radius: 18px;
-  }
-
-  form {
-    gap: 16px;
-  }
-
-  input {
-    min-width: 0;
-    min-height: 54px;
-    font-size: 16px; /* Avoids automatic input zoom on iPhone. */
-  }
-
-  .toggle {
-    min-width: 58px;
-    min-height: 44px;
-  }
-
-  .submit {
-    width: 100%;
-    min-height: 52px;
-  }
-
-  footer {
-    padding: 14px 16px;
-  }
-}
-
-@media (max-width: 360px) {
-  nav {
-    padding-inline: 12px;
-  }
-
-  main {
-    padding-inline: 10px;
-  }
-
-  section {
-    padding-inline: 14px;
-  }
-}
+    @media (max-width: 600px) {
+      nav { padding: 12px 16px; gap: 10px; flex-wrap: nowrap; }
+      .brand { font-size: 1.1rem; white-space: nowrap; }
+      .home {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 8px 12px;
+        font-size: .875rem;
+        white-space: nowrap;
+      }
+      main { place-items: start center; padding: 24px 14px 32px; }
+      section { width: 100%; max-width: 460px; min-width: 0; padding: 22px 18px; border-radius: 18px; }
+      form { gap: 16px; }
+      input { min-width: 0; min-height: 54px; font-size: 16px; }
+      .toggle { min-width: 58px; min-height: 44px; }
+      .submit { width: 100%; min-height: 52px; }
+      footer { padding: 14px 16px; }
+    }
+    @media (max-width: 360px) {
+      nav { padding-inline: 12px; }
+      main { padding-inline: 10px; }
+      section { padding-inline: 14px; }
+    }
   </style>
 </head>
 <body>
@@ -184,7 +128,7 @@ main {
     <section aria-labelledby="title">
       <h1 id="title">Customer Login</h1>
       <p>Enter your phone number and PIN to sign in.</p>
-      <form id="login" method="post" action="/api/customer/login">
+      <form id="login" method="post" action="/edatagh-backend/api/customer/login">
         <div>
           <label for="phone">Phone number</label>
           <input id="phone" name="phone" type="tel" autocomplete="username"
@@ -229,26 +173,20 @@ main {
       try {
         const response = await fetch(form.action, {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(Object.fromEntries(new FormData(form)))
         });
-      const contentType = response.headers.get("content-type") || "";
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          feedback.classList.remove("agent");
+          feedback.textContent = response.status === 404 || response.status === 405
+            ? "The customer login route is missing from this deployment."
+            : `Unexpected login response (HTTP ${response.status}).`;
+          return;
+        }
 
-if (!contentType.includes("application/json")) {
-  feedback.classList.remove("agent");
-
-  if (response.status === 404 || response.status === 405) {
-    feedback.textContent =
-      "The customer login route is missing from this deployment.";
-  } else {
-    feedback.textContent =
-      `Unexpected login response (HTTP ${response.status}).`;
-  }
-
-  return;
-}
-
-const result = await response.json();
+        const result = await response.json();
 
         if (response.ok && result.ok) {
           window.location.assign(result.redirect);

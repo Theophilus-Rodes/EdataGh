@@ -154,6 +154,7 @@ const dashboard = select("#dashboard");
 const menu = select("#menu");
 const sessionStatus = select("#sessionStatus");
 const loginPage = "/customerlogin.html";
+const API_BASE = "/edatagh-backend";
 menu.disabled = true;
 
 const catalog = {
@@ -167,7 +168,7 @@ let packageRequest;
 
 async function loadCustomer() {
   try {
-    const response = await fetch("/api/customer/me", { cache: "no-store" });
+    const response = await fetch(API_BASE + "/api/customer/me", { cache: "no-store" });
     if (response.status === 401 || response.status === 403) {
       location.replace(loginPage);
       return;
@@ -205,7 +206,7 @@ async function loadPackages(network) {
   panel.scrollIntoView({ block: "start" });
 
   try {
-    const response = await fetch(entry.url, { signal: request.signal, cache: "no-store" });
+    const response = await fetch(API_BASE + entry.url, { signal: request.signal, cache: "no-store" });
     const result = await response.json();
     if (!response.ok || !result.ok || !Array.isArray(result.rows)) throw new Error();
     if (request.signal.aborted) return;
@@ -258,7 +259,7 @@ select("#logout").addEventListener("click", async event => {
   button.disabled = true;
   select("#logoutStatus").textContent = "";
   try {
-    const response = await fetch("/logout", { method: "POST" });
+    const response = await fetch(API_BASE + "/logout", { method: "POST" });
     if (!response.ok) throw new Error();
     location.replace(loginPage);
   } catch {
