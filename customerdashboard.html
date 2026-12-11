@@ -41,10 +41,56 @@ h2{margin:24px 0 4px;font-size:1.35rem}
 .panel h2{margin:0 0 8px}
 .panel p{margin:6px 0}
 #packages{scroll-margin-top:16px}
-#packageList{list-style:none;padding:0;margin:0}
-#packageList li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
-#packageList li:last-child{border:0}
-.price{white-space:nowrap;color:var(--green)}
+#packageList {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 16px;
+  padding: 0;
+  margin: 14px 0;
+}
+.package-card {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(15px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: white;
+  text-align: center;
+  box-shadow: 0 10px 25px #1018290b;
+}
+.package-network {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 4px 11px;
+  background: var(--mint);
+  color: var(--green);
+  font-size: .85rem;
+  font-weight: 750;
+}
+.package-card h3 {
+  margin: 4px 0 0;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: #f5f8f7;
+  font-size: 1.35rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.package-price { color: var(--green); font-size: clamp(1.7rem, 7vw, 2.45rem); }
+.package-card .package-note { margin: -10px 0 3px; color: var(--muted); }
+.package-card button { width: 100%; min-height: 48px; }
+#purchaseDialog { width: min(420px, calc(100% - 32px)); margin: auto; }
+#purchaseDialog::backdrop { background: #10182999; }
+#purchaseDialog form { margin-top: 14px; }
+#purchaseDialog label { display: grid; gap: 5px; font-weight: 700; margin-top: 12px; }
+#purchaseDialog input { width: 100%; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; font-size: 16px; }
+#purchaseDialog button { margin-top: 10px; }
+#checkoutStatus { overflow-wrap: anywhere; }
+#resumeCheckout { margin-top: 12px; }
 .drawer{width:min(360px,calc(100% - 24px));max-width:none;height:100%;max-height:100%;margin:0 0 0 auto;border:0;padding:20px;color:var(--navy);overflow:auto;border-radius:18px 0 0 18px}
 .drawer::backdrop{background:#10182999}
 .drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -81,7 +127,7 @@ h2{margin:24px 0 4px;font-size:1.35rem}
       <p id="today"></p>
       <div class="actions">
         <button class="primary" type="button" data-feature="Load wallet">Load wallet</button>
-        <button class="secondary" type="button" data-feature="Track order">Track order</button>
+        <button class="secondary" id="resumeCheckout" type="button" hidden>Check last MoMo payment</button>
       </div>
     </section>
 
@@ -100,7 +146,6 @@ h2{margin:24px 0 4px;font-size:1.35rem}
       <h2 id="packageTitle" tabindex="-1"></h2>
       <p id="packageStatus" role="status"></p>
       <ul id="packageList"></ul>
-      <a href="/index.html">Open the data store</a>
     </section>
 
     <section class="panel">
@@ -145,6 +190,32 @@ h2{margin:24px 0 4px;font-size:1.35rem}
   <h2 id="featureTitle"></h2>
   <p>This feature is coming to the customer dashboard.</p>
   <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+
+<dialog id="purchaseDialog" class="panel" aria-labelledby="purchaseTitle">
+  <h2 id="purchaseTitle"></h2>
+  <p id="purchasePackage"></p>
+  <form id="checkoutForm">
+    <label>Receiver’s number
+      <input id="checkoutRecipient" type="tel" placeholder="0241234567" required>
+    </label>
+    <div id="momoFields" hidden>
+      <label>MoMo number
+        <input id="checkoutMomo" type="tel" placeholder="0241234567">
+      </label>
+      <button class="secondary" id="sendCheckoutOtp" type="button">Send OTP</button>
+      <div id="checkoutOtpFields" hidden>
+        <label>OTP code
+          <input id="checkoutOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+        </label>
+        <button class="secondary" id="verifyCheckoutOtp" type="button">Verify OTP</button>
+      </div>
+    </div>
+    <button class="primary" id="confirmCheckout" type="submit">Confirm &amp; Pay</button>
+  </form>
+  <p id="checkoutStatus" role="status"></p>
+  <button class="primary" id="checkCheckoutStatus" type="button" hidden>I have completed payment</button>
+  <form method="dialog"><button class="secondary" id="closeCheckout">Close</button></form>
 </dialog>
 
 <script>
@@ -218,20 +289,210 @@ async function loadPackages(network) {
     ).sort((left, right) => Number(left.price) - Number(right.price));
 
     for (const row of rows) {
-      const item = document.createElement("li");
-      const name = document.createElement("span");
-      const price = document.createElement("strong");
-      name.textContent = row.package_name;
-      price.className = "price";
-      price.textContent = money.format(Number(row.price));
-      item.append(name, price);
-      list.append(item);
+      list.append(createPackageCard(entry.name, row));
     }
     status.textContent = rows.length ? "" : "No active " + entry.name + " packages are available.";
   } catch {
     if (!request.signal.aborted) status.textContent = "Could not load packages. Select the network to try again.";
   }
 }
+
+function createPackageCard(network, row) {
+  const card = document.createElement("li");
+  card.className = "package-card";
+
+  const badge = document.createElement("span");
+  badge.className = "package-network";
+  badge.textContent = network;
+
+  const name = document.createElement("h3");
+  name.textContent = row.package_name;
+
+  const price = document.createElement("strong");
+  price.className = "package-price";
+  price.textContent = money.format(Number(row.price));
+
+  const note = document.createElement("p");
+  note.className = "package-note";
+  note.textContent = "One-time payment";
+
+  card.append(badge, name, price, note);
+
+  for (const [method, style] of [["Wallet", "primary"], ["MoMo", "secondary"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = style;
+    button.textContent = "Purchase from " + method;
+    button.addEventListener("click", () => openCheckout(network, row, method));
+    card.append(button);
+  }
+
+  return card;
+}
+
+const checkoutDialog = select("#purchaseDialog");
+const checkoutForm = select("#checkoutForm");
+const checkoutMessage = select("#checkoutStatus");
+const confirmCheckout = select("#confirmCheckout");
+const checkCheckout = select("#checkCheckoutStatus");
+const resumeCheckout = select("#resumeCheckout");
+const savedCheckoutKey = "edata.customer.momo.reference";
+let checkout;
+let checkoutBusy = false;
+
+resumeCheckout.hidden = !sessionStorage.getItem(savedCheckoutKey);
+
+function openCheckout(network, row, method) {
+  checkout = { packageId: row.id, method: method.toLowerCase(), requestId: crypto.randomUUID() };
+  checkoutForm.reset();
+  checkoutForm.hidden = false;
+  select("#momoFields").hidden = method !== "MoMo";
+  select("#checkoutOtpFields").hidden = true;
+  checkCheckout.hidden = true;
+  confirmCheckout.disabled = method === "MoMo";
+  checkoutMessage.textContent = "";
+  select("#purchaseTitle").textContent = "Purchase from " + method;
+  select("#purchasePackage").textContent = network + " · " + row.package_name + " · " + money.format(Number(row.price));
+  checkoutDialog.showModal();
+}
+
+async function checkoutRequest(path, payload) {
+  const options = payload ? {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  } : { cache: "no-store" };
+  const response = await fetch(API_BASE + path, options);
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) location.replace(loginPage);
+  if (!response.ok || !data.ok) throw new Error(data.message || "Request failed. Please try again.");
+  return data;
+}
+
+async function runCheckout(action, pending, fallback) {
+  if (checkoutBusy) return;
+  checkoutBusy = true;
+  checkoutMessage.textContent = pending;
+
+  const controls = [...checkoutDialog.querySelectorAll("button, input")];
+  const disabled = controls.map(control => control.disabled);
+  controls.forEach(control => { control.disabled = true; });
+
+  try {
+    await action();
+  } catch (error) {
+    checkoutMessage.textContent = error instanceof TypeError ? fallback : error.message;
+  } finally {
+    controls.forEach((control, index) => { control.disabled = disabled[index]; });
+    confirmCheckout.disabled = checkout.method === "momo" && !checkout.verified;
+    checkoutBusy = false;
+  }
+}
+
+checkoutDialog.addEventListener("cancel", event => {
+  if (checkoutBusy) event.preventDefault();
+});
+
+select("#checkoutMomo").addEventListener("input", () => {
+  checkout.verified = false;
+  checkout.otpSession = null;
+  confirmCheckout.disabled = true;
+  select("#checkoutOtpFields").hidden = true;
+});
+
+select("#sendCheckoutOtp").addEventListener("click", () => runCheckout(async () => {
+  const momo_number = select("#checkoutMomo").value.trim();
+  if (!momo_number) throw new Error("Enter your MoMo number.");
+  checkout.verified = false;
+  checkout.otpSession = null;
+  select("#checkoutOtpFields").hidden = true;
+  const result = await checkoutRequest("/api/send-momo-otp", { momo_number });
+  checkout.otpSession = result.session_id;
+  select("#checkoutOtp").value = "";
+  select("#checkoutOtpFields").hidden = false;
+  checkoutMessage.textContent = "OTP sent. Enter the code to verify your MoMo number.";
+}, "Sending OTP…", "Could not confirm that the OTP was sent. Please try again."));
+
+select("#verifyCheckoutOtp").addEventListener("click", () => runCheckout(async () => {
+  const otp = select("#checkoutOtp").value.trim();
+  if (!/^\d{4,8}$/.test(otp) || !checkout.otpSession) throw new Error("Enter the OTP you received.");
+  const result = await checkoutRequest("/api/verify-momo-otp", {
+    momo_number: select("#checkoutMomo").value.trim(),
+    session_id: checkout.otpSession,
+    otp
+  });
+  checkout.otpSession = result.session_id || checkout.otpSession;
+  checkout.verified = true;
+  checkoutMessage.textContent = "OTP verified. Confirm the recipient and pay.";
+}, "Verifying OTP…", "Could not verify the OTP. Please try again."));
+
+function renderCheckoutStatus(status) {
+  const paid = ["approved", "processing", "delivered"].includes(status);
+  checkoutForm.hidden = true;
+  checkCheckout.hidden = paid || status === "failed";
+
+  if (paid || status === "failed") {
+    if (sessionStorage.getItem(savedCheckoutKey) === checkout.reference) {
+      sessionStorage.removeItem(savedCheckoutKey);
+      resumeCheckout.hidden = true;
+    }
+  }
+
+  const reference = " Reference: " + checkout.reference;
+  if (paid) {
+    checkoutMessage.textContent = "Payment confirmed. Your order has been recorded." + reference;
+  } else if (status === "failed") {
+    checkoutMessage.textContent = "Payment failed or was declined." + reference;
+  } else {
+    checkoutMessage.textContent = "Payment is awaiting confirmation. Approve the prompt on your phone, then check payment." + reference;
+  }
+}
+
+checkoutForm.addEventListener("submit", event => {
+  event.preventDefault();
+  runCheckout(async () => {
+    if (checkout.method === "momo" && !checkout.verified) throw new Error("Verify your MoMo number first.");
+    const result = await checkoutRequest("/api/customer/checkout", {
+      method: checkout.method,
+      package_id: checkout.packageId,
+      recipient_number: select("#checkoutRecipient").value.trim(),
+      momo_number: checkout.method === "momo" ? select("#checkoutMomo").value.trim() : undefined,
+      otp_session_id: checkout.otpSession,
+      request_id: checkout.requestId
+    });
+
+    checkout.reference = result.transaction_id;
+    if (result.method === "momo") {
+      sessionStorage.setItem(savedCheckoutKey, checkout.reference);
+      resumeCheckout.hidden = false;
+    }
+    renderCheckoutStatus(result.status);
+    if (result.method === "momo" && !checkCheckout.hidden) {
+      const reference = checkout.reference;
+      setTimeout(() => {
+        if (checkoutDialog.open && checkout.reference === reference && !checkCheckout.hidden) {
+          checkCheckout.click();
+        }
+      }, 5000);
+    }
+  }, "Submitting payment…", "Could not confirm the response. Retry this same purchase before starting another.");
+});
+
+checkCheckout.addEventListener("click", () => runCheckout(async () => {
+  const data = await checkoutRequest("/api/customer/checkout/" + encodeURIComponent(checkout.reference));
+  renderCheckoutStatus(data.status);
+}, "Checking payment…", "Could not check payment. Try again."));
+
+resumeCheckout.addEventListener("click", () => {
+  const reference = sessionStorage.getItem(savedCheckoutKey);
+  if (!reference) return;
+  checkout = { method: "momo", reference };
+  select("#purchaseTitle").textContent = "MoMo payment";
+  select("#purchasePackage").textContent = "";
+  renderCheckoutStatus("pending");
+  checkoutDialog.showModal();
+  checkCheckout.click();
+});
 
 const networkButtons = document.querySelectorAll("[data-network]");
 for (const button of networkButtons) {
@@ -261,6 +522,7 @@ select("#logout").addEventListener("click", async event => {
   try {
     const response = await fetch(API_BASE + "/logout", { method: "POST" });
     if (!response.ok) throw new Error();
+    sessionStorage.removeItem(savedCheckoutKey);
     location.replace(loginPage);
   } catch {
     select("#logoutStatus").textContent = "Could not log out. Please try again.";
