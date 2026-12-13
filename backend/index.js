@@ -7634,7 +7634,8 @@ app.get("/api/customer/agent-request", async (req, res) => {
     if (!customer) return;
 
     const [rows] = await db.promise().query(
-      `SELECT id, fee_amount, status, created_at
+      `SELECT id, fee_amount, status, created_at,
+       payment_status, payment_reference, paid_at
        FROM agent_upgrade_requests
        WHERE customer_id = ?
        LIMIT 1`,
@@ -7669,7 +7670,7 @@ app.post("/api/customer/agent-request", async (req, res) => {
 
     await db.promise().query(
       `INSERT INTO agent_upgrade_requests (customer_id, fee_amount, status)
-       SELECT id, 50.00, 'pending'
+       SELECT id, 1.00, 'pending'
        FROM agents
        WHERE id = ? AND LOWER(TRIM(status)) = 'pending'
        ON DUPLICATE KEY UPDATE customer_id = agent_upgrade_requests.customer_id`,
@@ -7677,7 +7678,8 @@ app.post("/api/customer/agent-request", async (req, res) => {
     );
 
     const [rows] = await db.promise().query(
-      `SELECT id, fee_amount, status, created_at
+      `SELECT id, fee_amount, status, created_at,
+       payment_status, payment_reference, paid_at
        FROM agent_upgrade_requests
        WHERE customer_id = ?
        LIMIT 1`,
@@ -7718,7 +7720,7 @@ app.get("/api/admin/agent-requests", async (req, res) => {
   try {
     const [rows] = await db.promise().query(
       `SELECT r.id, r.customer_id, r.fee_amount, r.status, r.created_at,
-              a.first_name, a.last_name, a.phone
+              a.first_name, a.last_name, a.phone,r.payment_status, r.payment_reference, r.paid_at
        FROM agent_upgrade_requests AS r
        JOIN agents AS a ON a.id = r.customer_id
        ORDER BY (r.status = 'pending') DESC, r.id DESC`
@@ -7773,6 +7775,185 @@ app.get("/api/customer/unverified-payments", async (req, res) => {
   }
 });
 
+
+app.post("/api/customer/agent-request/pay", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const { phone, network } = req.body || {};
+    const momoNumber = normalizePhoneToE164Ghana(phone);
+
+    if (
+      !/^\+233\d{9}$/.test(momoNumber || "") ||
+      !["mtn", "telecel", "airteltigo"].includes(network)
+    ) {
+      return res.status(422).json({
+        ok: false,
+        message: "Enter a valid Ghana MoMo number and select its network."
+      });
+    }
+
+    const [rows] = await db.promise().query(
+      `SELECT id, fee_amount, status, payment_status, payment_reference
+       FROM agent_upgrade_requests
+       WHERE customer_id = ?
+       LIMIT 1`,
+      [customer.id]
+    );
+
+    const request = rows[0];
+
+    if (!request || request.status !== "pending") {
+      return res.status(409).json({
+        ok: false,
+        message: "You need a pending agent request to pay this fee."
+      });
+    }
+
+    if (request.payment_status !== "unpaid") {
+      return res.json({ ok: true, request });
+    }
+
+    const reference = String(crypto.randomInt(100000000000, 1000000000000));
+
+    // Reserve the reference before contacting TheTeller.
+    const [updated] = await db.promise().query(
+      `UPDATE agent_upgrade_requests
+       SET payment_status = 'pending', payment_reference = ?
+       WHERE id = ? AND customer_id = ?
+         AND status = 'pending' AND payment_status = 'unpaid'`,
+      [reference, request.id, customer.id]
+    );
+
+    if (updated.affectedRows !== 1) {
+      return res.status(409).json({
+        ok: false,
+        message: "The request changed. Refresh the page and check its status."
+      });
+    }
+
+    let message = "Check your phone for the MoMo prompt. After approving it, select Check payment.";
+
+    try {
+      await sendTheTellerDepositPrompt({
+        phone: momoNumber,
+        network,
+        amount: request.fee_amount,
+        transaction_id: reference
+      });
+    } catch (error) {
+      // A timeout can happen after the provider sends the prompt.
+      console.error("AGENT FEE PROMPT:", error.code || error.name);
+      message = "The prompt could not be confirmed. Check your phone and verify this payment before trying again.";
+    }
+
+    return res.json({
+      ok: true,
+      message,
+      request: {
+        ...request,
+        payment_status: "pending",
+        payment_reference: reference
+      }
+    });
+  } catch (error) {
+    console.error("AGENT FEE START:", error.code || error.name);
+    return res.status(500).json({
+      ok: false,
+      message: "Could not confirm the payment request. Refresh the page to check its status."
+    });
+  }
+});
+
+app.post("/api/customer/agent-request/check-payment", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const [rows] = await db.promise().query(
+      `SELECT id, fee_amount, status, payment_status, payment_reference, paid_at
+       FROM agent_upgrade_requests
+       WHERE customer_id = ?
+       LIMIT 1`,
+      [customer.id]
+    );
+
+    const request = rows[0];
+
+    if (!request) {
+      return res.status(404).json({
+        ok: false,
+        message: "Agent request not found."
+      });
+    }
+
+    if (request.payment_status !== "pending" || !request.payment_reference) {
+      return res.json({ ok: true, request });
+    }
+
+    const payment = await fetchTheTellerStatus(request.payment_reference);
+    const providerReference =
+      payment.raw?.transaction_id ?? payment.raw?.TransactionID;
+
+    if (
+      providerReference != null &&
+      String(providerReference) !== request.payment_reference
+    ) {
+      return res.status(502).json({
+        ok: false,
+        message: "The payment reference could not be verified. Please report it to the admin."
+      });
+    }
+
+    const confirmed =
+      !payment.pending &&
+      !payment.failed &&
+      payment.code === "000" &&
+      ["approved", "success", "successful", "paid", "completed"]
+        .includes(payment.status);
+
+    const declined =
+      !payment.pending &&
+      providerReference != null &&
+      ["declined", "cancelled", "canceled"].includes(payment.status);
+
+    if (confirmed || declined) {
+      const nextStatus = confirmed ? "paid" : "unpaid";
+
+      await db.promise().query(
+        `UPDATE agent_upgrade_requests
+         SET payment_status = ?,
+             paid_at = CASE WHEN ? = 'paid' THEN NOW() ELSE NULL END
+         WHERE id = ? AND customer_id = ?
+           AND payment_reference = ? AND payment_status = 'pending'`,
+        [
+          nextStatus,
+          nextStatus,
+          request.id,
+          customer.id,
+          request.payment_reference
+        ]
+      );
+    }
+
+    const [latest] = await db.promise().query(
+      `SELECT id, fee_amount, status, payment_status, payment_reference, paid_at
+       FROM agent_upgrade_requests
+       WHERE customer_id = ?
+       LIMIT 1`,
+      [customer.id]
+    );
+
+    return res.json({ ok: true, request: latest[0] || null });
+  } catch (error) {
+    console.error("AGENT FEE CHECK:", error.code || error.name);
+    return res.status(503).json({
+      ok: false,
+      message: "Payment could not be verified right now. Check again or report it to the admin if you were charged."
+    });
+  }
+});
 
 
 app.listen(PORT, () => {
