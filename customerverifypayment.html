@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verify Payment | EDATA GH</title>
+
+  <style>
+    :root {
+      --navy: #101829;
+      --green: #087a4b;
+      --mint: #e5f7ee;
+      --muted: #536577;
+      --line: #dce7e3;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      color: var(--navy);
+      background: #f5f8f7;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    header { background: white; border-bottom: 1px solid var(--line); }
+    .wrap { width: min(100% - 32px, 980px); margin-inline: auto; }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-block: 18px;
+    }
+    a { color: var(--green); font-weight: 700; }
+    main { padding-block: 24px 40px; }
+    h1, h2, p { margin-top: 0; }
+    h1 { margin-bottom: 6px; }
+    h2 { font-size: 1.15rem; margin-bottom: 10px; }
+    .intro { color: var(--muted); }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    #notice { margin: 0; }
+    #payments {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .card {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      background: white;
+    }
+    .badge {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fff3d0;
+      color: #744800;
+      font-size: .85rem;
+      font-weight: 750;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 6px 12px;
+      margin: 0 0 14px;
+    }
+    dt { color: var(--muted); }
+    dd, h2 { overflow-wrap: anywhere; }
+    dd { margin: 0; }
+    button {
+      min-height: 46px;
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--green);
+      color: white;
+      font: inherit;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    button.secondary { background: var(--mint); color: var(--green); }
+    button:disabled { opacity: .65; cursor: wait; }
+    :focus-visible { outline: 3px solid #20af74; outline-offset: 3px; }
+    .result { margin: 10px 0 0; color: var(--muted); }
+    @media (max-width: 620px) {
+      #payments { grid-template-columns: 1fr; }
+      .card button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main navigation">
+      <strong>EDATA GH</strong>
+      <a href="/customerdashboard.html">Back to dashboard</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <h1>Verify Payment</h1>
+    <p class="intro">
+      If you’ve already approved a MoMo prompt, check its status here before starting another payment.
+    </p>
+
+    <div class="toolbar">
+      <button class="secondary" id="refresh" type="button">Refresh list</button>
+      <p id="notice" role="status"></p>
+      <a id="signIn" href="/agentlogin.html" hidden>Sign in again</a>
+    </div>
+
+    <section id="payments" aria-label="Unconfirmed payments"></section>
+  </main>
+
+  <script>
+    const API_BASE = "/edatagh-backend";
+    const paymentsList = document.getElementById("payments");
+    const notice = document.getElementById("notice");
+    const refresh = document.getElementById("refresh");
+    const signIn = document.getElementById("signIn");
+
+    const money = new Intl.NumberFormat("en-GH", {
+      style: "currency",
+      currency: "GHS"
+    });
+    const dates = new Intl.DateTimeFormat("en-GH", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Africa/Accra"
+    });
+
+    let busy = false;
+
+    async function request(path, options = {}) {
+      const response = await fetch(API_BASE + path, {
+        credentials: "same-origin",
+        cache: "no-store",
+        ...options
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401 || response.status === 403) {
+        signIn.hidden = false;
+        paymentsList.replaceChildren();
+      }
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.message || "Could not check payments. Please try again.");
+      }
+
+      return data;
+    }
+
+    function renderCount() {
+      const count = paymentsList.childElementCount;
+      notice.textContent = count
+        ? `${count} ${count === 1 ? "payment" : "payments"} awaiting confirmation.`
+        : "You have no payments awaiting confirmation.";
+    }
+
+    function paymentCard(payment) {
+      const card = document.createElement("article");
+      card.className = "card";
+
+      const title = document.createElement("h2");
+      title.textContent = payment.payment_type === "wallet"
+        ? "Wallet deposit"
+        : `Data purchase · ${payment.description || "Data bundle"}`;
+
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = payment.status === "expired"
+        ? "Expired · Check payment"
+        : "Awaiting confirmation";
+
+      const details = document.createElement("dl");
+      const date = new Date(payment.created_at);
+      const fields = [
+        ["Amount", money.format(Number(payment.amount))],
+        ["Reference", payment.transaction_id],
+        ["Started", payment.created_at && !Number.isNaN(date.getTime()) ? dates.format(date) : "—"]
+      ];
+
+      for (const [label, value] of fields) {
+        const term = document.createElement("dt");
+        const description = document.createElement("dd");
+        term.textContent = label;
+        description.textContent = value;
+        details.append(term, description);
+      }
+
+      const check = document.createElement("button");
+      check.type = "button";
+      check.textContent = "Check payment";
+
+      const result = document.createElement("p");
+      result.className = "result";
+      result.setAttribute("role", "status");
+
+      check.addEventListener("click", async () => {
+        if (busy) return;
+
+        busy = true;
+        refresh.disabled = true;
+        check.disabled = true;
+        check.textContent = "Checking…";
+        result.textContent = "";
+
+        try {
+          const isWallet = payment.payment_type === "wallet";
+          const reference = payment.transaction_id;
+
+          const data = isWallet
+            ? await request("/api/customer/wallet/deposit/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ transaction_id: reference })
+              })
+            : await request("/api/customer/checkout/" + encodeURIComponent(reference));
+
+          const confirmed = isWallet
+            ? data.status === "success"
+            : ["approved", "processing", "delivered"].includes(data.status);
+
+          if (confirmed) {
+            card.remove();
+            notice.textContent = isWallet
+              ? "Payment confirmed. Your wallet has been credited."
+              : "Payment confirmed. Open My Orders to check delivery.";
+          } else if (data.status === "failed") {
+            card.remove();
+            notice.textContent = "The payment provider reported that this payment failed.";
+          } else {
+            result.textContent =
+              "Payment is still unconfirmed. If you’ve already approved it, check again shortly.";
+          }
+        } catch (error) {
+          notice.textContent = error.message;
+        } finally {
+          busy = false;
+          refresh.disabled = false;
+          check.disabled = false;
+          check.textContent = "Check payment";
+        }
+      });
+
+      card.append(title, badge, details, check, result);
+      return card;
+    }
+
+    async function loadPayments() {
+      if (busy) return;
+
+      busy = true;
+      refresh.disabled = true;
+      notice.textContent = "Loading payments…";
+
+      try {
+        const data = await request("/api/customer/unverified-payments");
+        paymentsList.replaceChildren(...data.payments.map(paymentCard));
+        signIn.hidden = true;
+        renderCount();
+      } catch (error) {
+        notice.textContent = error.message;
+      } finally {
+        busy = false;
+        refresh.disabled = false;
+      }
+    }
+
+    refresh.addEventListener("click", loadPayments);
+    loadPayments();
+  </script>
+</body>
+</html>
