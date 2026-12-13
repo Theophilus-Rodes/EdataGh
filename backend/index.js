@@ -3904,104 +3904,7 @@ app.post("/api/wallet/deposit", async (req, res) => {
 
 
 
-app.post("/api/wallet/deposit/complete", (req, res) => {
-  const { transaction_id, status } = req.body;
 
-  if (!transaction_id) {
-    return res.status(400).json({
-      ok: false,
-      message: "transaction_id required"
-    });
-  }
-
-  db.query(
-    `SELECT * FROM wallet_deposits WHERE transaction_id = ? LIMIT 1`,
-    [transaction_id],
-    (err, rows) => {
-      if (err) {
-        console.error("Select deposit error:", err);
-        return res.status(500).json({
-          ok: false,
-          message: "Database error"
-        });
-      }
-
-      if (!rows.length) {
-        return res.status(404).json({
-          ok: false,
-          message: "Deposit not found"
-        });
-      }
-
-      const deposit = rows[0];
-
-      if (deposit.status === "success") {
-        return res.json({
-          ok: true,
-          message: "Already completed"
-        });
-      }
-
-      if (status !== "success") {
-        db.query(
-          `UPDATE wallet_deposits SET status = 'failed' WHERE transaction_id = ?`,
-          [transaction_id],
-          (failErr) => {
-            if (failErr) console.error("Failed-status update error:", failErr);
-
-            return res.json({
-              ok: false,
-              message: "Deposit failed"
-            });
-          }
-        );
-        return;
-      }
-
-      db.query(
-        `UPDATE wallet_deposits SET status = 'success' WHERE transaction_id = ?`,
-        [transaction_id],
-        (updDepositErr) => {
-          if (updDepositErr) {
-            console.error("Update deposit success error:", updDepositErr);
-            return res.status(500).json({
-              ok: false,
-              message: "Failed to update deposit status"
-            });
-          }
-
-          db.query(
-            `UPDATE agents
-             SET balance = balance + ?, sales_deposit = sales_deposit + ?
-             WHERE id = ?`,
-            [deposit.amount, deposit.amount, deposit.user_id],
-            (updAgentErr, updAgentResult) => {
-              if (updAgentErr) {
-                console.error("Update agent balance error:", updAgentErr);
-                return res.status(500).json({
-                  ok: false,
-                  message: "Failed to update agent wallet balance"
-                });
-              }
-
-              if (updAgentResult.affectedRows === 0) {
-                return res.status(404).json({
-                  ok: false,
-                  message: "Agent not found for wallet update"
-                });
-              }
-
-              return res.json({
-                ok: true,
-                message: "Wallet funded successfully"
-              });
-            }
-          );
-        }
-      );
-    }
-  );
-});
 
 
 
@@ -7147,6 +7050,313 @@ app.get("/api/customer/checkout/:reference", async (req, res) => {
     });
   }
 });
+
+
+async function getCustomerWalletAccount(req, res) {
+  res.set("Cache-Control", "no-store");
+
+  const id = req.session?.customerId;
+
+  if (!id) {
+    res.status(401).json({ ok: false, message: "Please sign in again." });
+    return null;
+  }
+
+  const [rows] = await db.promise().query(
+    `SELECT id, balance FROM agents
+     WHERE id = ? AND LOWER(TRIM(status)) = 'pending'
+     LIMIT 1`,
+    [id]
+  );
+
+  if (!rows.length) {
+    res.status(403).json({
+      ok: false,
+      message: "Customer wallet access is unavailable."
+    });
+    return null;
+  }
+
+  return rows[0];
+}
+
+app.get("/api/customer/wallet", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    return res.json({ ok: true, balance: customer.balance ?? "0.00" });
+  } catch (error) {
+    console.error("CUSTOMER WALLET:", error.code || error.name);
+    return res.status(500).json({
+      ok: false,
+      message: "Wallet balance is temporarily unavailable."
+    });
+  }
+});
+
+app.post("/api/customer/wallet/deposit", async (req, res) => {
+  let conn;
+
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const { phone, network, amount, request_id } = req.body || {};
+    const number = normalizePhoneToE164Ghana(phone);
+    const value = String(amount ?? "");
+
+    if (
+      !/^\+233\d{9}$/.test(number || "") ||
+      !["mtn", "telecel", "airteltigo"].includes(network) ||
+      !/^\d{1,7}(?:\.\d{1,2})?$/.test(value) ||
+      Number(value) <= 0 ||
+      !/^[a-f0-9-]{36}$/i.test(String(request_id || ""))
+    ) {
+      return res.status(422).json({
+        ok: false,
+        message: "Enter a valid amount, MoMo number and network."
+      });
+    }
+
+    const reference = "DEP" + crypto.createHash("sha256")
+      .update(JSON.stringify(["customer-wallet", customer.id, request_id]))
+      .digest("hex")
+      .slice(0, 20);
+
+    conn = await db.promise().getConnection();
+    await conn.beginTransaction();
+
+    const [accounts] = await conn.query(
+      "SELECT status FROM agents WHERE id = ? FOR UPDATE",
+      [customer.id]
+    );
+
+    if (String(accounts[0]?.status).trim().toLowerCase() !== "pending") {
+      await conn.rollback();
+      return res.status(403).json({
+        ok: false,
+        message: "Customer wallet access is unavailable."
+      });
+    }
+
+    const [existing] = await conn.query(
+      `SELECT status FROM wallet_deposits
+       WHERE transaction_id = ? AND user_id = ?
+       LIMIT 1`,
+      [reference, customer.id]
+    );
+
+    if (existing.length) {
+      await conn.commit();
+      return res.json({
+        ok: true,
+        transaction_id: reference,
+        status: existing[0].status
+      });
+    }
+
+    await conn.query(
+      `INSERT INTO wallet_deposits
+       (user_id, transaction_id, reference, phone, network, amount, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+      [customer.id, reference, reference, number, network, value]
+    );
+
+    await conn.commit();
+    conn.release();
+    conn = null;
+
+    try {
+      await sendTheTellerDepositPrompt({
+        phone: number,
+        network,
+        amount: value,
+        transaction_id: reference
+      });
+    } catch (error) {
+      // The provider may still have sent the prompt before a timeout.
+      console.error("CUSTOMER DEPOSIT PROMPT:", error.code || error.name);
+    }
+
+    return res.json({
+      ok: true,
+      transaction_id: reference,
+      status: "pending"
+    });
+  } catch (error) {
+    if (conn) await conn.rollback().catch(() => {});
+    console.error("CUSTOMER DEPOSIT:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not confirm the deposit request. Retry the same request."
+    });
+  } finally {
+    if (conn) conn.release();
+  }
+});
+
+async function settleWalletDeposit(deposit, customerOnly = false) {
+  if (deposit.status === "success" || deposit.status === "failed") {
+    return deposit.status;
+  }
+
+  const payment = await fetchTheTellerStatus(deposit.transaction_id);
+  const status = payment.status;
+  const failed = payment.failed || ["reversed", "rejected"].includes(status);
+  const reportedReference =
+    payment.raw.transaction_id ?? payment.raw.TransactionID;
+
+  if (
+    reportedReference != null &&
+    String(reportedReference) !== deposit.transaction_id
+  ) {
+    return "pending";
+  }
+
+  const approved = !failed && !payment.pending && (
+    ["000", "00", "0"].includes(payment.code) ||
+    ["approved", "success", "successful", "paid", "complete", "completed"]
+      .includes(status)
+  );
+
+  if (!approved && !failed) return "pending";
+
+  const conn = await db.promise().getConnection();
+
+  try {
+    await conn.beginTransaction();
+
+    const [accounts] = await conn.query(
+      "SELECT status FROM agents WHERE id = ? FOR UPDATE",
+      [deposit.user_id]
+    );
+
+    if (
+      !accounts.length ||
+      (customerOnly && String(accounts[0].status).trim().toLowerCase() !== "pending")
+    ) {
+      throw new Error("Wallet account is unavailable.");
+    }
+
+    const [rows] = await conn.query(
+      `SELECT status, amount FROM wallet_deposits
+       WHERE transaction_id = ? AND user_id = ?
+       FOR UPDATE`,
+      [deposit.transaction_id, deposit.user_id]
+    );
+
+    if (rows.length !== 1) {
+      throw new Error("Deposit reference is unavailable.");
+    }
+
+    const current = rows[0];
+
+    if (current.status !== "pending") {
+      await conn.commit();
+      return current.status;
+    }
+
+    const nextStatus = approved ? "success" : "failed";
+
+    if (approved) {
+      await conn.query(
+        `UPDATE agents
+         SET balance = COALESCE(balance, 0) + ?,
+             sales_deposit = COALESCE(sales_deposit, 0) + ?
+         WHERE id = ?`,
+        [current.amount, current.amount, deposit.user_id]
+      );
+    }
+
+    await conn.query(
+      `UPDATE wallet_deposits SET status = ?
+       WHERE transaction_id = ? AND user_id = ?`,
+      [nextStatus, deposit.transaction_id, deposit.user_id]
+    );
+
+    await conn.commit();
+    return nextStatus;
+  } catch (error) {
+    await conn.rollback().catch(() => {});
+    throw error;
+  } finally {
+    conn.release();
+  }
+}
+
+app.post("/api/customer/wallet/deposit/complete", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const reference = String(req.body?.transaction_id || "").trim();
+
+    const [rows] = await db.promise().query(
+      `SELECT user_id, transaction_id, status FROM wallet_deposits
+       WHERE transaction_id = ? AND user_id = ?
+       LIMIT 1`,
+      [reference, customer.id]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({ ok: false, message: "Deposit not found." });
+    }
+
+    const status = await settleWalletDeposit(rows[0], true);
+    return res.json({ ok: true, status });
+  } catch (error) {
+    console.error("CUSTOMER DEPOSIT STATUS:", error.code || error.name);
+    return res.status(503).json({
+      ok: false,
+      message: "Could not check payment right now. Try again shortly."
+    });
+  }
+});
+
+// Replacement for the existing agent deposit completion route.
+app.post("/api/wallet/deposit/complete", async (req, res) => {
+  const reference = String(req.body?.transaction_id || "").trim();
+
+  if (!reference) {
+    return res.status(400).json({
+      ok: false,
+      message: "transaction_id required"
+    });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT user_id, transaction_id, status FROM wallet_deposits
+       WHERE transaction_id = ?
+       LIMIT 2`,
+      [reference]
+    );
+
+    if (rows.length !== 1) {
+      return res.status(404).json({ ok: false, message: "Deposit not found." });
+    }
+
+    const status = await settleWalletDeposit(rows[0]);
+    const message = status === "success"
+      ? "Wallet funded successfully."
+      : status === "failed"
+        ? "Deposit failed."
+        : "Payment not completed yet.";
+
+    return res.json({ ok: status === "success", status, message });
+  } catch (error) {
+    console.error("AGENT DEPOSIT STATUS:", error.code || error.name);
+    return res.status(503).json({
+      ok: false,
+      message: "Could not check payment right now."
+    });
+  }
+});
+
+
+
 
 
 
