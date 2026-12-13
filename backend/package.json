@@ -16,6 +16,7 @@
     "cors": "^2.8.5",
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
+    "express-mysql-session": "^3.0.3",
     "express-session": "^1.18.2",
     "mysql2": "^3.16.1"
   }
