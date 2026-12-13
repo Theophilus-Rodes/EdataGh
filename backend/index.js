@@ -7361,6 +7361,177 @@ app.post("/api/wallet/deposit/complete", async (req, res) => {
 
 
 
+const customerExcelUpload = express.raw({
+  type: "application/octet-stream",
+  limit: "256kb"
+});
+
+function cleanCustomerSavedNumber(value) {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+
+  const input = String(value).trim();
+  if (!/^\+?[\d\s()-]+$/.test(input)) return null;
+
+  const phone = normalizePhoneToE164Ghana(input.replace(/[\s()-]/g, ""));
+  return /^\+233\d{9}$/.test(phone || "") ? phone : null;
+}
+
+app.get("/api/customer/saved-numbers", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const [rows] = await db.promise().query(
+      `SELECT phone_number
+       FROM customer_saved_numbers
+       WHERE customer_id = ?
+       ORDER BY id DESC
+       LIMIT 100`,
+      [customer.id]
+    );
+
+    return res.json({
+      ok: true,
+      numbers: rows.map(row => row.phone_number)
+    });
+  } catch (error) {
+    console.error("CUSTOMER NUMBERS LIST:", error.code || error.name);
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load saved numbers."
+    });
+  }
+});
+
+app.post("/api/customer/saved-numbers", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const submitted = req.body?.numbers;
+
+    if (!Array.isArray(submitted) || !submitted.length || submitted.length > 500) {
+      return res.status(422).json({
+        ok: false,
+        message: "Submit between 1 and 500 numbers."
+      });
+    }
+
+    const normalized = submitted.map(cleanCustomerSavedNumber);
+    const invalidIndex = normalized.indexOf(null);
+
+    if (invalidIndex !== -1) {
+      return res.status(422).json({
+        ok: false,
+        message: `Number ${invalidIndex + 1} is invalid. Check it and try again.`
+      });
+    }
+
+    const numbers = [...new Set(normalized)];
+    const values = numbers.map(phone => [customer.id, phone]);
+
+    const [result] = await db.promise().query(
+      `INSERT IGNORE INTO customer_saved_numbers
+       (customer_id, phone_number) VALUES ?`,
+      [values]
+    );
+
+    return res.json({
+      ok: true,
+      added: result.affectedRows,
+      skipped: submitted.length - result.affectedRows
+    });
+  } catch (error) {
+    console.error("CUSTOMER NUMBERS SAVE:", error.code || error.name);
+    return res.status(500).json({
+      ok: false,
+      message: "Could not save your numbers. Please try again."
+    });
+  }
+});
+
+app.post("/api/customer/saved-numbers/excel", async (req, res, next) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (customer) next();
+  } catch (error) {
+    console.error("CUSTOMER EXCEL ACCESS:", error.code || error.name);
+    return res.status(500).json({
+      ok: false,
+      message: "Could not verify your session."
+    });
+  }
+}, (req, res) => {
+  customerExcelUpload(req, res, async uploadError => {
+    if (uploadError) {
+      const tooLarge = uploadError.type === "entity.too.large";
+      return res.status(tooLarge ? 413 : 400).json({
+        ok: false,
+        message: tooLarge ? "The Excel file must be 256 KB or smaller." : "Could not read the upload."
+      });
+    }
+
+    if (!Buffer.isBuffer(req.body) || !req.body.length) {
+      return res.status(400).json({
+        ok: false,
+        message: "Choose an .xlsx file first."
+      });
+    }
+
+    try {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(req.body);
+      const sheet = workbook.worksheets[0];
+
+      if (!sheet || sheet.rowCount > 501) {
+        return res.status(422).json({
+          ok: false,
+          message: "Use the first worksheet with up to 500 numbers and an optional header."
+        });
+      }
+
+      const numbers = new Set();
+      const invalidRows = [];
+      let duplicates = 0;
+
+      for (let row = 1; row <= sheet.rowCount; row++) {
+        const value = sheet.getCell(row, 1).value;
+        if (value == null || value === "") continue;
+
+        if (
+          row === 1 &&
+          typeof value === "string" &&
+          /^(phone|phone number|number|mobile number|telephone number)$/i.test(value.trim())
+        ) {
+          continue;
+        }
+
+        const phone = cleanCustomerSavedNumber(value);
+
+        if (!phone) {
+          invalidRows.push(row);
+        } else if (numbers.has(phone)) {
+          duplicates++;
+        } else {
+          numbers.add(phone);
+        }
+      }
+
+      return res.json({
+        ok: true,
+        numbers: [...numbers],
+        duplicates,
+        invalidRows
+      });
+    } catch {
+      return res.status(422).json({
+        ok: false,
+        message: "Could not read that workbook. Save it as .xlsx and try again."
+      });
+    }
+  });
+});
+
 
 
 
