@@ -7535,6 +7535,79 @@ app.post("/api/customer/saved-numbers/excel", async (req, res, next) => {
 
 
 
+app.get("/api/customer/orders", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const recipient = String(req.query.recipient ?? "").trim();
+    const before = String(req.query.before ?? "").trim();
+    const digits = recipient.replace(/\D/g, "");
+
+    if (
+      recipient &&
+      (!/^\+?[\d\s()-]+$/.test(recipient) || digits.length < 3 || digits.length > 12)
+    ) {
+      return res.status(422).json({
+        ok: false,
+        message: "Enter a phone number or at least three digits."
+      });
+    }
+
+    if (before && !/^[1-9]\d{0,19}$/.test(before)) {
+      return res.status(422).json({
+        ok: false,
+        message: "Invalid page cursor."
+      });
+    }
+
+    let sql = `
+      SELECT CAST(id AS CHAR) AS id, transaction_id, network, package_name,
+             amount, recipient_number, status, created_at, delivered_at
+      FROM orders
+      WHERE vendor_id = ?
+    `;
+    const params = [customer.id];
+
+    if (digits) {
+      // Use the same nine digits for full numbers entered as 024… or +23324….
+      const search = /^(0\d{9}|233\d{9})$/.test(digits)
+        ? digits.slice(-9)
+        : digits;
+
+      sql += `
+        AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+          recipient_number, '+', ''), ' ', ''), '-', ''), '(', ''), ')', '') LIKE ?
+      `;
+      params.push(`%${search}%`);
+    }
+
+    if (before) {
+      sql += " AND orders.id < ?";
+      params.push(before);
+    }
+
+    sql += " ORDER BY orders.id DESC LIMIT 31";
+
+    const [rows] = await db.promise().query(sql, params);
+    const orders = rows.slice(0, 30);
+
+    return res.json({
+      ok: true,
+      orders,
+      nextBefore: rows.length > 30 ? orders[orders.length - 1].id : null
+    });
+  } catch (error) {
+    console.error("CUSTOMER ORDERS ERROR:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load your orders. Please try again."
+    });
+  }
+});
+
+
 app.listen(PORT, () => {
   console.log(`EDATA server running on port ${PORT}`);
 });
