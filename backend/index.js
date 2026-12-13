@@ -7867,7 +7867,15 @@ const providerCode = String(
 console.info("AGENT FEE PROMPT RESPONSE:", {
   reference,
   status: providerStatus,
-  code: providerCode
+  code: providerCode,
+  reason: String(
+    tellerResult?.reason ??
+    tellerResult?.Reason ??
+    tellerResult?.message ??
+    ""
+  ).replace(/\+?\d{9,}/g, "[redacted]").slice(0, 200),
+  network: getSwitchCode(network),
+  amount: request.fee_amount
 });
 
 const rejected = [
