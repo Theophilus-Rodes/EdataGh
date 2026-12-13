@@ -7717,6 +7717,45 @@ app.get("/api/admin/agent-requests", async (req, res) => {
 });
 
 
+app.get("/api/customer/unverified-payments", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const [payments] = await db.promise().query(
+      `SELECT 'data' AS payment_type, transaction_id, package_name AS description,
+              amount, status, created_at
+       FROM orders
+       WHERE vendor_id = ?
+         AND transaction_id LIKE 'CUST-%'
+         AND COALESCE(TRIM(momo_number), '') <> ''
+         AND status IN ('pending', 'expired')
+
+       UNION ALL
+
+       SELECT 'wallet' AS payment_type, transaction_id,
+              'Wallet deposit' AS description, amount, status, created_at
+       FROM wallet_deposits
+       WHERE user_id = ?
+         AND status = 'pending'
+
+       ORDER BY created_at DESC, transaction_id DESC`,
+      [customer.id, customer.id]
+    );
+
+    return res.json({ ok: true, payments });
+  } catch (error) {
+    console.error("CUSTOMER UNVERIFIED PAYMENTS:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load your payments. Please try again."
+    });
+  }
+});
+
+
+
 app.listen(PORT, () => {
   console.log(`EDATA server running on port ${PORT}`);
 });
