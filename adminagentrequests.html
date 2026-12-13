@@ -19,6 +19,35 @@
     h2 { margin: 0 0 8px; font-size: 1.1rem; overflow-wrap: anywhere; }
     p { margin: 6px 0; overflow-wrap: anywhere; }
     .status { color: #087a4b; font-weight: 750; text-transform: capitalize; }
+
+    .request-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.verify-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #087a4b;
+  color: #fff;
+  text-decoration: none;
+}
+
+.verify-link:hover {
+  background: #065f3b;
+}
+
+.verify-link:focus-visible {
+  outline: 3px solid #20af74;
+  outline-offset: 3px;
+}
   </style>
 </head>
 <body>
@@ -72,8 +101,17 @@
         const status = document.createElement("p");
         status.className = "status";
         status.textContent = request.status;
-        card.append(status);
-        list.append(card);
+        const actions = document.createElement("div");
+actions.className = "request-actions";
+
+const verifyLink = document.createElement("a");
+verifyLink.className = "verify-link";
+verifyLink.href = "/admin_agents.html";
+verifyLink.textContent = "Verify agent";
+
+actions.append(status, verifyLink);
+card.append(actions);
+list.append(card);
       }
 
       message.textContent = data.requests.length
