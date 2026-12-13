@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upload Numbers | EDATA GH</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: #f5f8f7;
+      color: #101829;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    header { background: white; border-bottom: 1px solid #dce7e3; }
+    .wrap { width: min(920px, 100% - 32px); margin-inline: auto; }
+    nav { display: flex; justify-content: space-between; gap: 12px; padding: 18px 0; }
+    main { padding-block: 20px 40px; }
+    h1, h2 { margin: 0 0 12px; }
+    h2 { font-size: 1.2rem; }
+    p { margin: 0 0 14px; color: #536577; }
+    a { color: #087a4b; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    section {
+      min-width: 0;
+      padding: 18px;
+      border: 1px solid #dce7e3;
+      border-radius: 18px;
+      background: white;
+    }
+    .stack { margin-top: 14px; }
+    label { display: block; margin-bottom: 6px; font-weight: 700; }
+    input, button { min-height: 46px; border-radius: 10px; padding: 9px 12px; font: inherit; }
+    input { width: 100%; min-width: 0; border: 1px solid #dce7e3; background: white; }
+    button { border: 0; background: #087a4b; color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 3px solid #20af74; outline-offset: 2px; }
+    form button { margin-top: 10px; }
+    .list { max-height: 240px; overflow: auto; padding-left: 24px; }
+    .list li { padding: 5px 0; }
+    .remove { min-height: 36px; margin-left: 8px; padding: 4px 8px; background: #e5f7ee; color: #087a4b; }
+    #status { margin-top: 14px; overflow-wrap: anywhere; }
+    @media (max-width: 620px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main navigation">
+      <strong>EDATA GH</strong>
+      <a href="/customerdashboard.html">Back to dashboard</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <h1>Upload Numbers</h1>
+    <div class="grid">
+      <section>
+        <h2>Add a number</h2>
+        <form id="manualForm">
+          <label for="number">Phone number</label>
+          <input id="number" type="tel" placeholder="0241234567" required>
+          <button id="addNumber" disabled>Add to list</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Import from Excel</h2>
+        <p>Put the numbers in column A of the first worksheet. You can use <strong>Phone Number</strong> as the first row. Choose an .xlsx file up to 256 KB.</p>
+        <form id="excelForm">
+          <label for="excelFile">Excel file</label>
+          <input id="excelFile" type="file" accept=".xlsx" required>
+          <button id="readExcel" disabled>Preview Excel numbers</button>
+        </form>
+      </section>
+    </div>
+
+    <p id="status" role="status"></p>
+    <a id="signIn" href="/agentlogin.html" hidden>Sign in again</a>
+
+    <section class="stack">
+      <h2>Ready to save <span id="count">(0)</span></h2>
+      <ul class="list" id="preview"></ul>
+      <button id="save" type="button" disabled>Save numbers</button>
+    </section>
+
+    <section class="stack">
+      <h2>Recent saved numbers</h2>
+      <p>Shows up to 100 of your most recently saved numbers.</p>
+      <ul class="list" id="saved"></ul>
+    </section>
+  </main>
+
+  <script>
+    const API = "/edatagh-backend/api/customer/saved-numbers";
+    const $ = id => document.getElementById(id);
+    const pending = new Set();
+    let signedIn = false;
+    let busy = false;
+
+    function syncButtons() {
+      $("addNumber").disabled = !signedIn || busy;
+      $("readExcel").disabled = !signedIn || busy;
+      $("save").disabled = !signedIn || busy || !pending.size;
+    }
+
+    async function request(path = "", options = {}) {
+      const response = await fetch(API + path, {
+        credentials: "same-origin",
+        cache: "no-store",
+        ...options
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401 || response.status === 403) {
+        signedIn = false;
+        $("signIn").hidden = false;
+      }
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.message || "The request failed. Please try again.");
+      }
+      return data;
+    }
+
+    function normalizeNumber(value) {
+      const digits = value.trim().replace(/[\s()-]/g, "").replace(/^\+/, "");
+      if (/^0\d{9}$/.test(digits)) return "+233" + digits.slice(1);
+      if (/^233\d{9}$/.test(digits)) return "+" + digits;
+      if (/^\d{9}$/.test(digits)) return "+233" + digits;
+      return null;
+    }
+
+    function renderPreview() {
+      const items = [...pending].map(phone => {
+        const item = document.createElement("li");
+        item.textContent = phone;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "remove";
+        button.textContent = "Remove";
+        button.setAttribute("aria-label", "Remove " + phone);
+        button.addEventListener("click", () => {
+          if (busy) return;
+          pending.delete(phone);
+          renderPreview();
+        });
+
+        item.append(button);
+        return item;
+      });
+
+      $("preview").replaceChildren(...items);
+      $("count").textContent = `(${pending.size})`;
+      syncButtons();
+    }
+
+    async function loadSaved() {
+      const data = await request();
+      const items = (data.numbers.length ? data.numbers : ["No saved numbers yet."])
+        .map(phone => {
+          const item = document.createElement("li");
+          item.textContent = phone;
+          return item;
+        });
+
+      $("saved").replaceChildren(...items);
+      signedIn = true;
+      $("signIn").hidden = true;
+    }
+
+    async function run(action) {
+      if (busy) return;
+      busy = true;
+      syncButtons();
+
+      try {
+        await action();
+      } catch (error) {
+        $("status").textContent = error.message;
+      } finally {
+        busy = false;
+        syncButtons();
+      }
+    }
+
+    $("manualForm").addEventListener("submit", event => {
+      event.preventDefault();
+      if (!signedIn || busy) return;
+
+      const input = $("number");
+      const phone = normalizeNumber(input.value);
+
+      if (!phone || pending.has(phone) || pending.size >= 500) {
+        $("status").textContent = !phone
+          ? "Enter a valid Ghana phone number."
+          : pending.has(phone)
+            ? "That number is already in the list."
+            : "Save this list before adding more numbers.";
+        return;
+      }
+
+      pending.add(phone);
+      input.value = "";
+      input.focus();
+      $("status").textContent = "";
+      renderPreview();
+    });
+
+    $("excelForm").addEventListener("submit", event => {
+      event.preventDefault();
+      if (!signedIn) return;
+
+      run(async () => {
+        const file = $("excelFile").files[0];
+        if (!file || !/\.xlsx$/i.test(file.name) || file.size > 256 * 1024) {
+          throw new Error("Choose an .xlsx file up to 256 KB.");
+        }
+
+        $("status").textContent = "Reading workbook…";
+        const data = await request("/excel", {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: file
+        });
+
+        const merged = new Set([...pending, ...data.numbers]);
+        if (merged.size > 500) {
+          throw new Error("Save or trim your current list before importing this workbook.");
+        }
+
+        const imported = merged.size - pending.size;
+        const skipped = data.duplicates + data.numbers.length - imported;
+        for (const phone of data.numbers) pending.add(phone);
+        renderPreview();
+
+        const examples = data.invalidRows.slice(0, 12).join(", ");
+        const invalid = data.invalidRows.length
+          ? ` ${data.invalidRows.length} invalid row(s) skipped. Check row(s) ${examples}${data.invalidRows.length > 12 ? " and others" : ""}.`
+          : "";
+
+        $("status").textContent =
+          `${imported} added to preview. ${skipped} duplicate(s) skipped.` + invalid;
+      });
+    });
+
+    $("save").addEventListener("click", () => {
+      if (!signedIn || !pending.size) return;
+
+      run(async () => {
+        $("status").textContent = "Saving numbers…";
+        const data = await request("", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ numbers: [...pending] })
+        });
+
+        pending.clear();
+        renderPreview();
+
+        const summary = `${data.added} saved. ${data.skipped} duplicate(s) skipped.`;
+        $("status").textContent = summary;
+
+        try {
+          await loadSaved();
+        } catch {
+          $("status").textContent = summary + " Refresh the page to see the updated list.";
+        }
+      });
+    });
+
+    run(loadSaved);
+  </script>
+</body>
+</html>
