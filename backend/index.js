@@ -30,16 +30,20 @@ const GIANTSMS_SECRET = "MjY5ODVfZWR5Z3h0OmlXWmpPbWdOaEpIZQ==";
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// ✅ Session (also set cookie name so logout clearCookie matches)
+const MySQLStore = require("express-mysql-session")(session);
+const sessionStore = new MySQLStore({}, db.promise());
+
 app.use(session({
   name: "edata.sid",
-  secret: "edata_secret_key",
+  secret: process.env.SESSION_SECRET,
+  store: sessionStore,
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
     sameSite: "lax",
-    secure: true, // DigitalOcean uses HTTPS
+    secure: true,
+    maxAge: 8 * 60 * 60 * 1000
   }
 }));
 
