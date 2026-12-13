@@ -7833,20 +7833,81 @@ app.post("/api/customer/agent-request/pay", async (req, res) => {
       });
     }
 
-    let message = "Check your phone for the MoMo prompt. After approving it, select Check payment.";
+   let message =
+  "The prompt is awaiting confirmation. Check your phone and use Check payment.";
 
-    try {
-      await sendTheTellerDepositPrompt({
-        phone: momoNumber,
-        network,
-        amount: request.fee_amount,
-        transaction_id: reference
-      });
-    } catch (error) {
-      // A timeout can happen after the provider sends the prompt.
-      console.error("AGENT FEE PROMPT:", error.code || error.name);
-      message = "The prompt could not be confirmed. Check your phone and verify this payment before trying again.";
-    }
+let tellerResult;
+
+try {
+  tellerResult = await sendTheTellerDepositPrompt({
+    phone: momoNumber,
+    network,
+    amount: request.fee_amount,
+    transaction_id: reference
+  });
+} catch (error) {
+  // Some provider rejections arrive with a non-2xx HTTP response.
+  tellerResult = error.response?.data;
+
+  console.error("AGENT FEE PROMPT ERROR:", {
+    reference,
+    httpStatus: error.response?.status,
+    errorCode: error.code || error.name
+  });
+}
+
+const providerStatus = String(
+  tellerResult?.status ?? tellerResult?.Status ?? ""
+).trim().toLowerCase();
+
+const providerCode = String(
+  tellerResult?.code ?? tellerResult?.Code ?? tellerResult?.response_code ?? ""
+).trim();
+
+console.info("AGENT FEE PROMPT RESPONSE:", {
+  reference,
+  status: providerStatus,
+  code: providerCode
+});
+
+const rejected = [
+  "failed",
+  "declined",
+  "rejected",
+  "cancelled",
+  "canceled"
+].includes(providerStatus);
+
+if (rejected) {
+  const [reset] = await db.promise().query(
+    `UPDATE agent_upgrade_requests
+     SET payment_status = 'unpaid'
+     WHERE id = ? AND customer_id = ?
+       AND payment_reference = ? AND payment_status = 'pending'`,
+    [request.id, customer.id, reference]
+  );
+
+  if (reset.affectedRows === 1) {
+    return res.json({
+      ok: true,
+      message: "The payment provider rejected the prompt. Check the MoMo number and network, then try again.",
+      request: {
+        ...request,
+        payment_status: "unpaid",
+        payment_reference: reference
+      }
+    });
+  }
+
+  return res.status(409).json({
+    ok: false,
+    message: "The payment status changed. Refresh this page to see the latest status."
+  });
+}
+
+if (["pending", "processing", "accepted", "initiated", "queued"].includes(providerStatus)) {
+  message = "Payment request accepted. Check your phone for the MoMo prompt, then select Check payment.";
+}
 
     return res.json({
       ok: true,
