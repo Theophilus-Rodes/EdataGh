@@ -109,6 +109,7 @@ h2{margin:24px 0 4px;font-size:1.35rem}
   .bar,main{width:calc(100% - 24px)}
   .network{padding:12px}
 }
+.wallet-link{display:inline-flex;align-items:center;text-decoration:none}
 </style>
 </head>
 <body>
@@ -126,7 +127,7 @@ h2{margin:24px 0 4px;font-size:1.35rem}
       <h1 id="welcome">Welcome</h1>
       <p id="today"></p>
       <div class="actions">
-        <button class="primary" type="button" data-feature="Load wallet">Load wallet</button>
+        <a class="primary wallet-link" href="/customerwallet.html">Load wallet</a>
         <button class="secondary" id="resumeCheckout" type="button" hidden>Check last MoMo payment</button>
       </div>
     </section>
@@ -170,7 +171,7 @@ h2{margin:24px 0 4px;font-size:1.35rem}
     <strong id="menuName"></strong>
     <button class="icon" id="closeMenu" type="button" aria-label="Close menu">×</button>
   </div>
-  <div class="wallet"><strong>Wallet balance</strong><br>Unavailable</div>
+  <div class="wallet"><strong>Wallet balance</strong><br><span id="drawerBalance">Loading…</span><br><a href="/customerwallet.html">Open wallet</a></div>
   <nav aria-label="Dashboard navigation">
     <button type="button" id="buyLink">Buy Data</button>
     <button type="button" data-feature="Buy Airtime">Buy Airtime</button>
@@ -254,8 +255,21 @@ async function loadCustomer() {
     dashboard.hidden = false;
     sessionStatus.hidden = true;
     menu.disabled = false;
+    loadDrawerBalance();
   } catch {
     sessionStatus.textContent = "Could not open your dashboard. Refresh to try again.";
+  }
+}
+
+async function loadDrawerBalance() {
+  const balance = select("#drawerBalance");
+  try {
+    const response = await fetch(API_BASE + "/api/customer/wallet", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error();
+    balance.textContent = money.format(Number(data.balance));
+  } catch {
+    balance.textContent = "Unavailable";
   }
 }
 
@@ -364,11 +378,7 @@ async function checkoutRequest(path, payload) {
   } : { cache: "no-store" };
   const response = await fetch(API_BASE + path, options);
   const data = await response.json().catch(() => ({}));
-if (response.status === 401) {
-  throw new Error(
-    "Your session could not be verified. Sign in again through the main login page."
-  );
-}
+  if (response.status === 401) throw new Error("Your session could not be verified. Sign in again through the main login page.");
   if (!response.ok || !data.ok) throw new Error(data.message || "Request failed. Please try again.");
   return data;
 }
@@ -527,6 +537,7 @@ select("#logout").addEventListener("click", async event => {
     const response = await fetch(API_BASE + "/logout", { method: "POST" });
     if (!response.ok) throw new Error();
     sessionStorage.removeItem(savedCheckoutKey);
+    sessionStorage.removeItem("edata.customer.wallet.deposit");
     location.replace(loginPage);
   } catch {
     select("#logoutStatus").textContent = "Could not log out. Please try again.";

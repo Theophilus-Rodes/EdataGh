@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Wallet | EDATA GH</title>
+  <style>
+    :root { color-scheme: light; --navy:#101829; --green:#087a4b; --mint:#e5f7ee; --line:#dce7e3; --muted:#536577; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin:0; color:var(--navy); background:#f5f8f7; font:1rem/1.5 system-ui,sans-serif; }
+    header { background:white; border-bottom:1px solid var(--line); }
+    .wrap { width:min(100% - 32px,880px); margin:auto; }
+    nav { min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    a { color:var(--green); font-weight:700; }
+    main { padding:24px 0 40px; }
+    h1,h2,p { margin:0 0 12px; }
+    .balance { border-radius:22px; padding:24px; background:var(--navy); color:white; margin-bottom:16px; }
+    .balance span { color:#abebc9; }
+    .balance strong { display:block; font-size:clamp(1.8rem,8vw,2.8rem); overflow-wrap:anywhere; }
+    .card { padding:clamp(16px,4vw,26px); border:1px solid var(--line); border-radius:20px; background:white; }
+    .card p { color:var(--muted); }
+    form { display:grid; gap:14px; max-width:560px; }
+    label { display:grid; gap:5px; font-weight:700; }
+    input,select,button { min-height:48px; border-radius:12px; padding:10px 12px; font:inherit; }
+    input,select { width:100%; border:1px solid var(--line); background:#fff; color:var(--navy); font-size:16px; }
+    button { border:0; font-weight:750; cursor:pointer; background:var(--green); color:white; }
+    button:disabled { opacity:.65; cursor:wait; }
+    :focus-visible { outline:3px solid #20af74; outline-offset:3px; }
+    #paymentStatus { overflow-wrap:anywhere; margin-top:12px; }
+    @media(max-width:480px) { #checkPayment { width:100%; } }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main navigation">
+      <strong>EDATA GH</strong>
+      <a href="/customerdashboard.html">Back to dashboard</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <h1>My Wallet</h1>
+    <section class="balance" aria-label="Wallet balance">
+      <span>Available balance</span>
+      <strong id="balance" role="status">Loading…</strong>
+    </section>
+    <section class="card" aria-labelledby="depositTitle">
+      <h2 id="depositTitle">Deposit with MoMo</h2>
+      <p>Enter your details and approve the prompt on your phone.</p>
+      <form id="depositForm">
+        <label for="amount">Amount (GH₵)
+          <input id="amount" name="amount" type="number" min="0.01" step="0.01" max="9999999.99" required>
+        </label>
+        <label for="phone">MoMo number
+          <input id="phone" name="phone" type="tel" autocomplete="tel" required>
+        </label>
+        <label for="network">MoMo network
+          <select id="network" name="network" required>
+            <option value="mtn">MTN</option>
+            <option value="telecel">Telecel</option>
+            <option value="airteltigo">AirtelTigo</option>
+          </select>
+        </label>
+        <button id="startDeposit" disabled>Send payment prompt</button>
+      </form>
+      <p id="paymentStatus" role="status"></p>
+      <button id="checkPayment" type="button" hidden>I have completed payment</button>
+      <a id="loginLink" href="/agentlogin.html" hidden>Sign in again</a>
+    </section>
+  </main>
+  <script>
+    const API_BASE = "/edatagh-backend";
+    const STORAGE_KEY = "edata.customer.wallet.deposit";
+    const form = document.getElementById("depositForm");
+    const start = document.getElementById("startDeposit");
+    const check = document.getElementById("checkPayment");
+    const message = document.getElementById("paymentStatus");
+    const balance = document.getElementById("balance");
+    const loginLink = document.getElementById("loginLink");
+    let deposit = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
+    let busy = false;
+    let signedIn = false;
+    let attempts = 0;
+    let timer;
+
+    async function request(path, payload) {
+      const options = { credentials:"same-origin", cache:"no-store" };
+      if (payload) {
+        options.method = "POST";
+        options.headers = { "Content-Type":"application/json" };
+        options.body = JSON.stringify(payload);
+      }
+      const response = await fetch(API_BASE + path, options);
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401 || response.status === 403) {
+        signedIn = false;
+        loginLink.hidden = false;
+      }
+      if (!response.ok || !result.ok) {
+        const error = new Error(result.message || "Could not reach the wallet service. Try again.");
+        error.status = response.status;
+        throw error;
+      }
+      return result;
+    }
+
+    async function loadBalance() {
+      const data = await request("/api/customer/wallet");
+      signedIn = true;
+      loginLink.hidden = true;
+      balance.textContent = "GH₵" + Number(data.balance).toFixed(2);
+      start.disabled = busy || Boolean(deposit?.reference);
+    }
+
+    function saveDeposit(value) {
+      deposit = value;
+      if (value) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      else sessionStorage.removeItem(STORAGE_KEY);
+    }
+
+    function showPending() {
+      form.hidden = true;
+      check.hidden = false;
+      message.textContent = "Awaiting payment confirmation. Reference: " + deposit.reference;
+    }
+
+    function scheduleCheck() {
+      if (attempts >= 8 || !signedIn || !deposit?.reference) return;
+      timer = setTimeout(checkDeposit, 5000);
+    }
+
+    async function showResult(status) {
+      if (status !== "success" && status !== "failed") {
+        showPending();
+        return;
+      }
+
+      const reference = deposit.reference;
+      saveDeposit(null);
+      check.hidden = true;
+      form.hidden = false;
+      if (status === "failed") {
+        message.textContent = "Payment failed or was declined. Reference: " + reference;
+        return;
+      }
+
+      form.reset();
+      message.textContent = "Deposit successful. Reference: " + reference;
+      try {
+        await loadBalance();
+      } catch {
+        balance.textContent = "Refresh to see your balance";
+      }
+    }
+
+    async function checkDeposit() {
+      if (busy || !signedIn || !deposit?.reference) return;
+      clearTimeout(timer);
+      attempts++;
+      busy = true;
+      check.disabled = true;
+      try {
+        const result = await request("/api/customer/wallet/deposit/complete", {
+          transaction_id: deposit.reference
+        });
+        await showResult(result.status);
+      } catch (error) {
+        if (error.status === 404) {
+          saveDeposit(null);
+          form.hidden = false;
+          check.hidden = true;
+        }
+        message.textContent = error.message;
+      } finally {
+        busy = false;
+        check.disabled = !signedIn;
+        start.disabled = !signedIn || Boolean(deposit?.reference);
+        scheduleCheck();
+      }
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !signedIn || deposit?.reference) return;
+      busy = true;
+      start.disabled = true;
+      message.textContent = "Requesting payment…";
+
+      try {
+        if (!deposit) saveDeposit({ requestId:crypto.randomUUID() });
+        const result = await request("/api/customer/wallet/deposit", {
+          ...Object.fromEntries(new FormData(form)),
+          request_id: deposit.requestId
+        });
+        saveDeposit({ ...deposit, reference:result.transaction_id });
+        attempts = 0;
+        await showResult(result.status);
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        busy = false;
+        start.disabled = !signedIn || Boolean(deposit?.reference);
+        scheduleCheck();
+      }
+    });
+
+    check.addEventListener("click", checkDeposit);
+    loadBalance().then(() => {
+      if (deposit?.reference) {
+        showPending();
+        checkDeposit();
+      }
+    }).catch(error => {
+      balance.textContent = "Unavailable";
+      message.textContent = error.message;
+    });
+  </script>
+</body>
+</html>
