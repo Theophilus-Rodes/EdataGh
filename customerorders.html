@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Orders | EDATA GH</title>
+  <style>
+    :root {
+      --navy: #101829;
+      --green: #087a4b;
+      --mint: #e5f7ee;
+      --line: #dce7e3;
+      --muted: #536577;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: #f5f8f7;
+      color: var(--navy);
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    header { background: white; border-bottom: 1px solid var(--line); }
+    .wrap { width: min(100% - 32px, 1040px); margin-inline: auto; }
+    nav { display: flex; justify-content: space-between; gap: 12px; padding: 18px 0; }
+    main { padding-block: 24px 40px; }
+    a { color: var(--green); font-weight: 700; }
+    h1 { margin: 0 0 16px; }
+    form, article {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: white;
+      padding: 16px;
+    }
+    label { display: block; margin-bottom: 6px; font-weight: 750; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    input, button {
+      min-height: 46px;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font: inherit;
+    }
+    input { flex: 1 1 220px; min-width: 0; border: 1px solid var(--line); }
+    button { border: 0; background: var(--green); color: white; font-weight: 750; cursor: pointer; }
+    button.secondary { background: var(--mint); color: var(--green); }
+    button:disabled { opacity: .65; cursor: wait; }
+    :focus-visible { outline: 3px solid #20af74; outline-offset: 3px; }
+    #notice { color: var(--muted); margin: 14px 0; }
+    #orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .order-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+    .badge { border-radius: 999px; padding: 4px 10px; font-size: .8rem; font-weight: 800; background: #edf0f4; }
+    .badge.delivered { background: var(--mint); color: #075437; }
+    .badge.pending, .badge.approved, .badge.processing { background: #fff3d0; color: #744800; }
+    .badge.failed, .badge.expired, .badge.cancelled { background: #ffecec; color: #85251e; }
+    dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin-bottom: 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    #more { margin-top: 16px; }
+    @media (max-width: 620px) {
+      #orders { grid-template-columns: 1fr; }
+      .controls input { flex-basis: 100%; }
+      .controls button { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main navigation">
+      <strong>EDATA GH</strong>
+      <a href="/customerdashboard.html">Back to dashboard</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <h1>My Orders</h1>
+
+    <form id="searchForm">
+      <label for="recipient">Search by recipient number</label>
+      <div class="controls">
+        <input id="recipient" type="tel" placeholder="0241234567 or last few digits" maxlength="24">
+        <button id="search" type="submit">Search</button>
+        <button id="clear" class="secondary" type="button">Clear</button>
+      </div>
+    </form>
+
+    <p id="notice" role="status"></p>
+    <a id="signIn" href="/agentlogin.html" hidden>Sign in again</a>
+    <section id="orders" aria-label="Order history"></section>
+    <button id="more" type="button" hidden>Load more orders</button>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const API = "/edatagh-backend/api/customer/orders";
+    const money = new Intl.NumberFormat("en-GH", {
+      style: "currency",
+      currency: "GHS"
+    });
+    const dateFormat = new Intl.DateTimeFormat("en-GH", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Africa/Accra"
+    });
+    const networks = {
+      mtn: "MTN",
+      telecel: "Telecel",
+      airteltigo: "AirtelTigo",
+      afa: "AFA"
+    };
+    const statusLabels = {
+      pending: "Pending",
+      approved: "Paid · Awaiting delivery",
+      processing: "Processing",
+      delivered: "Delivered",
+      failed: "Failed",
+      expired: "Expired",
+      cancelled: "Cancelled",
+      canceled: "Cancelled"
+    };
+
+    let activeSearch = "";
+    let nextBefore = null;
+    let busy = false;
+
+    function displayDate(value) {
+      if (!value) return "—";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date);
+    }
+
+    function createOrderCard(order) {
+      const card = document.createElement("article");
+      const top = document.createElement("div");
+      top.className = "order-top";
+
+      const name = document.createElement("h2");
+      const network = String(order.network || "").trim();
+      name.textContent = [networks[network.toLowerCase()] || network, order.package_name]
+        .filter(Boolean).join(" · ") || "Data order";
+
+      const badge = document.createElement("span");
+      const status = String(order.status || "").trim().toLowerCase();
+      badge.className = "badge";
+      if (Object.hasOwn(statusLabels, status)) badge.classList.add(status);
+      badge.textContent = statusLabels[status] || order.status || "Unknown";
+      top.append(name, badge);
+
+      const details = document.createElement("dl");
+      const fields = [
+        ["Recipient", order.recipient_number],
+        ["Amount", order.amount == null ? "—" : money.format(Number(order.amount))],
+        ["Reference", order.transaction_id],
+        ["Ordered", displayDate(order.created_at)]
+      ];
+      if (order.delivered_at) fields.push(["Delivered", displayDate(order.delivered_at)]);
+
+      for (const [label, value] of fields) {
+        const term = document.createElement("dt");
+        const description = document.createElement("dd");
+        term.textContent = label;
+        description.textContent = value || "—";
+        details.append(term, description);
+      }
+
+      card.append(top, details);
+      return card;
+    }
+
+    async function loadOrders(append = false) {
+      if (busy || (append && !nextBefore)) return;
+
+      busy = true;
+      $("search").disabled = true;
+      $("clear").disabled = true;
+      $("more").disabled = true;
+      $("notice").textContent = "Loading orders…";
+
+      if (!append) {
+        nextBefore = null;
+        $("orders").replaceChildren();
+        $("more").hidden = true;
+      }
+
+      try {
+        const query = new URLSearchParams();
+        if (activeSearch) query.set("recipient", activeSearch);
+        if (append) query.set("before", nextBefore);
+
+        const response = await fetch(API + "?" + query.toString(), {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (response.status === 401 || response.status === 403) {
+          $("signIn").hidden = false;
+          $("orders").replaceChildren();
+          nextBefore = null;
+        }
+
+        if (!response.ok || !data.ok) {
+          throw new Error(data.message || "Could not load your orders. Please try again.");
+        }
+
+        $("signIn").hidden = true;
+        $("orders").append(...data.orders.map(createOrderCard));
+        nextBefore = data.nextBefore;
+
+        const shown = $("orders").childElementCount;
+        $("notice").textContent = shown
+          ? `${shown} ${shown === 1 ? "order" : "orders"} shown.`
+          : activeSearch
+            ? "No orders match that recipient number."
+            : "You have no orders yet.";
+      } catch (error) {
+        $("notice").textContent = error.message;
+      } finally {
+        busy = false;
+        $("search").disabled = false;
+        $("clear").disabled = false;
+        $("more").disabled = false;
+        $("more").hidden = !nextBefore;
+      }
+    }
+
+    $("searchForm").addEventListener("submit", event => {
+      event.preventDefault();
+      if (busy) return;
+      activeSearch = $("recipient").value.trim();
+      loadOrders();
+    });
+
+    $("clear").addEventListener("click", () => {
+      if (busy) return;
+      $("recipient").value = "";
+      activeSearch = "";
+      loadOrders();
+    });
+
+    $("more").addEventListener("click", () => loadOrders(true));
+    loadOrders();
+  </script>
+</body>
+</html>
