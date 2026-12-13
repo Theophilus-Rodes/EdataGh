@@ -7608,6 +7608,115 @@ app.get("/api/customer/orders", async (req, res) => {
 });
 
 
+
+app.get("/api/customer/agent-request", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const [rows] = await db.promise().query(
+      `SELECT id, fee_amount, status, created_at
+       FROM agent_upgrade_requests
+       WHERE customer_id = ?
+       LIMIT 1`,
+      [customer.id]
+    );
+
+    return res.json({
+      ok: true,
+      request: rows[0] || null
+    });
+  } catch (error) {
+    console.error("CUSTOMER AGENT REQUEST LOAD:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load your application. Please try again."
+    });
+  }
+});
+
+app.post("/api/customer/agent-request", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    if (req.body?.confirm !== true) {
+      return res.status(422).json({
+        ok: false,
+        message: "Please confirm that you want to become an agent."
+      });
+    }
+
+    await db.promise().query(
+      `INSERT INTO agent_upgrade_requests (customer_id, fee_amount, status)
+       SELECT id, 50.00, 'pending'
+       FROM agents
+       WHERE id = ? AND LOWER(TRIM(status)) = 'pending'
+       ON DUPLICATE KEY UPDATE customer_id = agent_upgrade_requests.customer_id`,
+      [customer.id]
+    );
+
+    const [rows] = await db.promise().query(
+      `SELECT id, fee_amount, status, created_at
+       FROM agent_upgrade_requests
+       WHERE customer_id = ?
+       LIMIT 1`,
+      [customer.id]
+    );
+
+    if (!rows.length) {
+      return res.status(409).json({
+        ok: false,
+        message: "Your account is no longer eligible to submit this request."
+      });
+    }
+
+    return res.json({
+      ok: true,
+      request: rows[0]
+    });
+  } catch (error) {
+    console.error("CUSTOMER AGENT REQUEST SUBMIT:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not submit your request. Please try again."
+    });
+  }
+});
+
+app.get("/api/admin/agent-requests", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  if (!req.session?.admin) {
+    return res.status(401).json({
+      ok: false,
+      message: "Please sign in as an admin."
+    });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT r.id, r.customer_id, r.fee_amount, r.status, r.created_at,
+              a.first_name, a.last_name, a.phone
+       FROM agent_upgrade_requests AS r
+       JOIN agents AS a ON a.id = r.customer_id
+       ORDER BY (r.status = 'pending') DESC, r.id DESC`
+    );
+
+    return res.json({ ok: true, requests: rows });
+  } catch (error) {
+    console.error("ADMIN AGENT REQUESTS:", error.code || error.name);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load agent requests."
+    });
+  }
+});
+
+
 app.listen(PORT, () => {
   console.log(`EDATA server running on port ${PORT}`);
 });
