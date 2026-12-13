@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Become an Agent | EDATA GH</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: #f5f8f7;
+      color: #101829;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    main { width: min(560px, calc(100% - 32px)); margin: 32px auto; }
+    section {
+      padding: clamp(18px, 5vw, 32px);
+      background: white;
+      border: 1px solid #dce7e3;
+      border-radius: 20px;
+    }
+    h1 { margin: 0 0 8px; }
+    .fee {
+      background: #e5f7ee;
+      color: #075437;
+      padding: 14px;
+      border-radius: 12px;
+      margin: 16px 0;
+    }
+    .fee p { margin: 4px 0 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    button, .back {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 10px 14px;
+      border: 1px solid #087a4b;
+      border-radius: 10px;
+      font: inherit;
+      font-weight: 750;
+    }
+    button { background: #087a4b; color: white; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    a { color: #087a4b; }
+    .back { text-decoration: none; }
+    :focus-visible { outline: 3px solid #20af74; outline-offset: 3px; }
+    @media (max-width: 440px) {
+      .actions > * { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section aria-labelledby="title">
+      <h1 id="title">Become an agent</h1>
+      <p>Are you sure you want to apply for an EDATA GH agent account?</p>
+
+      <div class="fee">
+        <strong>GH₵50.00 agent registration fee</strong>
+        <p>You must pay GH₵50.00 before an admin can approve your agent account.</p>
+      </div>
+
+      <p id="message" role="status">Checking your application…</p>
+      <a id="signIn" href="/agentlogin.html" hidden>Sign in again</a>
+
+      <div class="actions">
+        <button id="confirm" type="button" disabled>Yes, send my request</button>
+        <a id="back" class="back" href="/customerdashboard.html">No, go back</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = "/edatagh-backend/api/customer/agent-request";
+    const message = document.getElementById("message");
+    const confirmButton = document.getElementById("confirm");
+    const signIn = document.getElementById("signIn");
+    const back = document.getElementById("back");
+
+    async function sendRequest(options = {}) {
+      const response = await fetch(API, {
+        cache: "no-store",
+        credentials: "same-origin",
+        ...options
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401 || response.status === 403) {
+        signIn.hidden = false;
+      }
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.message || "Could not reach the application service.");
+      }
+
+      return data.request;
+    }
+
+    function showApplication(application) {
+      if (!application) {
+        message.textContent = "Select Yes to send your application to the admin.";
+        confirmButton.disabled = false;
+        return;
+      }
+
+      const statuses = {
+        pending: "Your request is with the admin. Status: Pending.",
+        approved: "Your agent request has been approved.",
+        rejected: "Your agent request was declined."
+      };
+
+      message.textContent = statuses[application.status] || "Your request has been received.";
+      confirmButton.hidden = true;
+      back.textContent = "Back to dashboard";
+    }
+
+    confirmButton.addEventListener("click", async () => {
+      if (confirmButton.disabled) return;
+
+      confirmButton.disabled = true;
+      message.textContent = "Sending your request…";
+
+      try {
+        showApplication(await sendRequest({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ confirm: true })
+        }));
+      } catch (error) {
+        message.textContent = error.message;
+        confirmButton.disabled = !signIn.hidden;
+      }
+    });
+
+    sendRequest().then(showApplication).catch(error => {
+      message.textContent = error.message;
+    });
+  </script>
+</body>
+</html>

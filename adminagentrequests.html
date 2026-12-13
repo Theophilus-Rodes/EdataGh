@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Requests | EDATA GH Admin</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f8f7;
+      color: #101829;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    main { width: min(1000px, calc(100% - 32px)); margin: 24px auto; }
+    a { color: #087a4b; font-weight: 700; }
+    .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+    article { background: white; border: 1px solid #dce7e3; border-radius: 16px; padding: 16px; }
+    h2 { margin: 0 0 8px; font-size: 1.1rem; overflow-wrap: anywhere; }
+    p { margin: 6px 0; overflow-wrap: anywhere; }
+    .status { color: #087a4b; font-weight: 750; text-transform: capitalize; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/admindashboard.html">Back to admin dashboard</a>
+    <h1>Agent Requests</h1>
+    <p id="message" role="status">Loading requests…</p>
+    <div id="requests" class="list"></div>
+  </main>
+
+  <script>
+    const message = document.getElementById("message");
+    const list = document.getElementById("requests");
+    const dateFormat = new Intl.DateTimeFormat("en-GH", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Africa/Accra"
+    });
+
+    async function loadRequests() {
+      const response = await fetch("/edatagh-backend/api/admin/agent-requests", {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.message || "Could not load agent requests.");
+      }
+
+      for (const request of data.requests) {
+        const card = document.createElement("article");
+        const name = document.createElement("h2");
+        name.textContent = [request.first_name, request.last_name]
+          .filter(Boolean).join(" ") || "Customer " + request.customer_id;
+        card.append(name);
+
+        const date = new Date(request.created_at);
+        const details = [
+          "Phone: " + (request.phone || "—"),
+          "Registration fee: GH₵" + Number(request.fee_amount).toFixed(2),
+          "Requested: " + (Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date))
+        ];
+
+        for (const detail of details) {
+          const row = document.createElement("p");
+          row.textContent = detail;
+          card.append(row);
+        }
+
+        const status = document.createElement("p");
+        status.className = "status";
+        status.textContent = request.status;
+        card.append(status);
+        list.append(card);
+      }
+
+      message.textContent = data.requests.length
+        ? data.requests.filter(request => request.status === "pending").length + " pending request(s)."
+        : "No agent requests yet.";
+    }
+
+    loadRequests().catch(error => {
+      message.textContent = error.message;
+    });
+  </script>
+</body>
+</html>
