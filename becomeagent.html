@@ -49,6 +49,21 @@
     @media (max-width: 440px) {
       .actions > * { width: 100%; }
     }
+
+    #agentPayment { margin-top: 24px; }
+#agentPayment hr { border: 0; border-top: 1px solid #dce7e3; }
+#agentFeeForm { display: grid; gap: 8px; }
+#agentFeeForm label { font-weight: 700; }
+#agentFeeForm input, #agentFeeForm select {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #dce7e3;
+  border-radius: 10px;
+  font: inherit;
+}
+#agentFeeForm button { margin-top: 6px; }
+#feeReference { overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -69,6 +84,46 @@
         <button id="confirm" type="button" disabled>Yes, send my request</button>
         <a id="back" class="back" href="/customerdashboard.html">No, go back</a>
       </div>
+
+
+      <div id="agentPayment" hidden>
+  <hr>
+  <h2>Registration payment</h2>
+  <p id="feeStatus" role="status"></p>
+  <p id="feeReference"></p>
+
+  <form id="agentFeeForm" hidden>
+    <label for="feePhone">MoMo number</label>
+    <input id="feePhone" type="tel" autocomplete="tel"
+           placeholder="0241234567" required>
+
+    <label for="feeNetwork">MoMo network</label>
+    <select id="feeNetwork" required>
+      <option value="">Select network</option>
+      <option value="mtn">MTN</option>
+      <option value="telecel">Telecel</option>
+      <option value="airteltigo">AirtelTigo</option>
+    </select>
+
+    <button id="payAgentFee" type="submit">Pay GH₵50.00 now</button>
+  </form>
+
+  <button id="checkAgentFee" type="button" hidden>Check payment</button>
+  <p id="feeFeedback" role="status"></p>
+
+  <div class="fee">
+    <strong>Already paid but payment couldn’t be verified?</strong>
+    <p>
+      Take a screenshot of your MoMo payment confirmation and send it to the admin
+      with your payment reference.
+    </p>
+    <p>
+      <a href="https://wa.me/233502888235" target="_blank" rel="noopener noreferrer">
+        Report payment on WhatsApp
+      </a>
+    </p>
+  </div>
+</div>
     </section>
   </main>
 
@@ -98,7 +153,90 @@
       return data.request;
     }
 
+    const agentPayment = document.getElementById("agentPayment");
+const feeForm = document.getElementById("agentFeeForm");
+const feeStatus = document.getElementById("feeStatus");
+const feeReference = document.getElementById("feeReference");
+const feeFeedback = document.getElementById("feeFeedback");
+const payAgentFee = document.getElementById("payAgentFee");
+const checkAgentFee = document.getElementById("checkAgentFee");
+let feeBusy = false;
+
+function showAgentPayment(application) {
+  agentPayment.hidden = !application || application.status === "rejected";
+  if (agentPayment.hidden) return;
+
+  const paymentStatus = application.payment_status || "unpaid";
+  const labels = {
+    unpaid: "Payment status: Unpaid",
+    pending: "Payment status: Pending",
+    paid: "Payment made successfully."
+  };
+
+  feeStatus.textContent = labels[paymentStatus] || "Payment status unavailable.";
+  feeReference.textContent = application.payment_reference
+    ? "Payment reference: " + application.payment_reference
+    : "";
+
+  feeForm.hidden = application.status !== "pending" || paymentStatus !== "unpaid";
+  checkAgentFee.hidden = paymentStatus !== "pending";
+  payAgentFee.textContent = "Pay GH₵" + Number(application.fee_amount).toFixed(2) + " now";
+}
+
+async function updateAgentPayment(path, payload) {
+  if (feeBusy) return;
+
+  feeBusy = true;
+  payAgentFee.disabled = true;
+  checkAgentFee.disabled = true;
+  feeFeedback.textContent = path === "/pay" ? "Requesting payment…" : "Checking payment…";
+
+  try {
+    const response = await fetch(API + path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (response.status === 401 || response.status === 403) {
+      signIn.hidden = false;
+    }
+
+    if (!response.ok || !data.ok) {
+      throw new Error(data.message || "Could not check the payment. Try again.");
+    }
+
+    showApplication(data.request);
+    feeFeedback.textContent = data.message || (
+      data.request?.payment_status === "pending"
+        ? "Payment is still awaiting confirmation. Check again shortly."
+        : ""
+    );
+  } catch (error) {
+    feeFeedback.textContent = error.message;
+  } finally {
+    feeBusy = false;
+    payAgentFee.disabled = false;
+    checkAgentFee.disabled = false;
+  }
+}
+
+feeForm.addEventListener("submit", event => {
+  event.preventDefault();
+  updateAgentPayment("/pay", {
+    phone: document.getElementById("feePhone").value.trim(),
+    network: document.getElementById("feeNetwork").value
+  });
+});
+
+checkAgentFee.addEventListener("click", () => {
+  updateAgentPayment("/check-payment", {});
+});
+
     function showApplication(application) {
+      showAgentPayment(application);
       if (!application) {
         message.textContent = "Select Yes to send your application to the admin.";
         confirmButton.disabled = false;
@@ -106,7 +244,7 @@
       }
 
       const statuses = {
-        pending: "Your request is with the admin. Status: Pending.",
+        pending: "Agent approval: Pending.",
         approved: "Your agent request has been approved.",
         rejected: "Your agent request was declined."
       };

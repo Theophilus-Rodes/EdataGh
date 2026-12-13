@@ -89,7 +89,9 @@
         const details = [
           "Phone: " + (request.phone || "—"),
           "Registration fee: GH₵" + Number(request.fee_amount).toFixed(2),
-          "Requested: " + (Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date))
+          "Requested: " + (Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date)),
+          "Payment status: " + (request.payment_status || "unpaid"),
+          "Payment reference: " + (request.payment_reference || "—"),
         ];
 
         for (const detail of details) {
