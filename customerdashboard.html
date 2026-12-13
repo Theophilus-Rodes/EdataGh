@@ -190,7 +190,6 @@ h2{margin:24px 0 4px;font-size:1.35rem}
     <button type="button" onclick="location.href='/customer-upload-numbers.html'">
   Verify Phone Number
 </button>
-    <button type="button" data-feature="My Account">My Account</button>
    <button type="button" onclick="window.open('https://wa.me/233502888235', '_blank', 'noopener,noreferrer')">
   Chat on WhatsApp
 </button>
@@ -201,7 +200,7 @@ h2{margin:24px 0 4px;font-size:1.35rem}
 
 <dialog id="featureDialog" class="panel" aria-labelledby="featureTitle">
   <h2 id="featureTitle"></h2>
-  <p>This feature is coming to the customer dashboard.</p>
+  <p>This feature is coming Soon.</p>
   <form method="dialog"><button class="secondary">Close</button></form>
 </dialog>
 
@@ -227,6 +226,12 @@ h2{margin:24px 0 4px;font-size:1.35rem}
     <button class="primary" id="confirmCheckout" type="submit">Confirm &amp; Pay</button>
   </form>
   <p id="checkoutStatus" role="status"></p>
+  <a id="uploadRecipientLink"
+   class="secondary"
+   href="/customer-upload-numbers.html"
+   hidden>
+  Upload receiver’s number
+</a>
   <button class="primary" id="checkCheckoutStatus" type="button" hidden>I have completed payment</button>
   <form method="dialog"><button class="secondary" id="closeCheckout">Close</button></form>
 </dialog>
@@ -377,6 +382,7 @@ function openCheckout(network, row, method) {
   checkCheckout.hidden = true;
   confirmCheckout.disabled = method === "MoMo";
   checkoutMessage.textContent = "";
+  select("#uploadRecipientLink").hidden = true;
   select("#purchaseTitle").textContent = "Purchase from " + method;
   select("#purchasePackage").textContent = network + " · " + row.package_name + " · " + money.format(Number(row.price));
   checkoutDialog.showModal();
@@ -391,7 +397,14 @@ async function checkoutRequest(path, payload) {
   const response = await fetch(API_BASE + path, options);
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) throw new Error("Your session could not be verified. Sign in again through the main login page.");
-  if (!response.ok || !data.ok) throw new Error(data.message || "Request failed. Please try again.");
+if (!response.ok || !data.ok) {
+  if (data.code === "RECIPIENT_NOT_UPLOADED") {
+    select("#uploadRecipientLink").hidden = false;
+  }
+
+  throw new Error(data.message || "Request failed. Please try again.");
+}
+
   return data;
 }
 
