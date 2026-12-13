@@ -30,6 +30,31 @@ const GIANTSMS_SECRET = "MjY5ODVfZWR5Z3h0OmlXWmpPbWdOaEpIZQ==";
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+
+
+const caFromEnv = process.env.DB_SSL_CA
+  ? process.env.DB_SSL_CA.replace(/\\n/g, "\n")
+  : null;
+
+// Option B: if you saved the CA file inside your repo (e.g. backend/ca.pem)
+// const caFromFile = fs.readFileSync(require("path").join(__dirname, "ca.pem"), "utf8");
+
+const db = mysql.createPool({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT || 25060),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+
+  ssl: caFromEnv
+    ? { ca: caFromEnv, rejectUnauthorized: true }
+    : { rejectUnauthorized: true },
+
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+});
+
 const MySQLStore = require("express-mysql-session")(session);
 const sessionStore = new MySQLStore({}, db.promise());
 
@@ -865,28 +890,7 @@ const fs = require("fs");
 
 // Option A (recommended): put the CA certificate content in env var DB_SSL_CA
 // If you paste it with "\n", this converts it back to real new lines.
-const caFromEnv = process.env.DB_SSL_CA
-  ? process.env.DB_SSL_CA.replace(/\\n/g, "\n")
-  : null;
 
-// Option B: if you saved the CA file inside your repo (e.g. backend/ca.pem)
-// const caFromFile = fs.readFileSync(require("path").join(__dirname, "ca.pem"), "utf8");
-
-const db = mysql.createPool({
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT || 25060),
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-
-  ssl: caFromEnv
-    ? { ca: caFromEnv, rejectUnauthorized: true }
-    : { rejectUnauthorized: true },
-
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-});
 
 // ✅ quick connection test
 db.query("SELECT 1 AS ok", (err) => {
