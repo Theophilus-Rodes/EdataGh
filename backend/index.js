@@ -1555,22 +1555,74 @@ app.put("/api/agent/profile/:id/change-pin", (req, res) => {
 
 
 
+function isValidCustomerPrice(value) {
+  return value == null || (
+    /^\d{1,8}(?:\.\d{1,2})?$/.test(String(value)) &&
+    Number(value) > 0
+  );
+}
 
-// ADD NEW PRICE
 app.post("/api/admin-prices", (req, res) => {
-  const { network, package_name, price } = req.body;
+  const { network, package_name, price, cus_price } = req.body || {};
 
-  if (!network || !package_name || price === undefined) {
-    return res.status(400).json({ ok: false, message: "Missing fields" });
+  if (cus_price !== undefined && !req.session?.admin) {
+    return res.status(401).json({ ok: false, message: "Please sign in as an admin." });
   }
 
-  const sql = "INSERT INTO admin_prices (network, package_name, price, status) VALUES (?,?,?, 'active')";
-  db.query(sql, [String(network).toLowerCase(), package_name, Number(price)], (err, result) => {
-    if (err) return res.status(500).json({ ok: false, message: "DB error" });
-    res.json({ ok: true, id: result.insertId });
-  });
+  if (!network || !package_name || price === undefined) {
+    return res.status(400).json({ ok: false, message: "Missing fields." });
+  }
+
+  if (!isValidCustomerPrice(cus_price)) {
+    return res.status(422).json({ ok: false, message: "Enter a valid customer price." });
+  }
+
+  db.query(
+    `INSERT INTO admin_prices (network, package_name, price, cus_price, status)
+     VALUES (?, ?, ?, ?, 'active')`,
+    [String(network).toLowerCase(), package_name, Number(price), cus_price ?? null],
+    (err, result) => {
+      if (err) return res.status(500).json({ ok: false, message: "Database error." });
+      return res.json({ ok: true, id: result.insertId });
+    }
+  );
 });
 
+app.put("/api/admin-prices/:id", (req, res) => {
+  const { network, package_name, price, cus_price } = req.body || {};
+  const hasCustomerPrice = cus_price !== undefined;
+
+  if (hasCustomerPrice && !req.session?.admin) {
+    return res.status(401).json({ ok: false, message: "Please sign in as an admin." });
+  }
+
+  if (!network || !package_name || price === undefined) {
+    return res.status(400).json({ ok: false, message: "Missing fields." });
+  }
+
+  if (!isValidCustomerPrice(cus_price)) {
+    return res.status(422).json({ ok: false, message: "Enter a valid customer price." });
+  }
+
+  db.query(
+    `UPDATE admin_prices
+     SET network = ?, package_name = ?, price = ?,
+         cus_price = CASE WHEN ? THEN ? ELSE cus_price END
+     WHERE id = ?`,
+    [
+      String(network).toLowerCase(),
+      package_name,
+      Number(price),
+      hasCustomerPrice,
+      cus_price ?? null,
+      Number(req.params.id)
+    ],
+    err => {
+      if (err) return res.status(500).json({ ok: false, message: "Database error." });
+      return res.json({ ok: true });
+    }
+  );
+});
 
 // GET ALL ADMIN PRICES
 // GET ALL ADMIN PRICES (ORDERED: MTN → TELECEL → AIRTELTIGO, PRICE ASC)
@@ -1578,7 +1630,7 @@ app.get("/api/admin-prices", (req, res) => {
   const network = (req.query.network || "").trim().toLowerCase();
 
   let sql = `
-    SELECT id, network, package_name, price, status
+        SELECT id, network, package_name, price, status${req.session?.admin ? ", cus_price" : ""}
     FROM admin_prices
     WHERE LOWER(status) = 'active'
   `;
@@ -1609,21 +1661,9 @@ app.get("/api/admin-prices", (req, res) => {
 });
 
 
-// UPDATE PRICE ROW
-app.put("/api/admin-prices/:id", (req, res) => {
-  const { id } = req.params;
-  const { package_name, price, network } = req.body;
 
-  if (!package_name || price === undefined || !network) {
-    return res.status(400).json({ ok: false, message: "Missing fields" });
-  }
 
-  const sql = "UPDATE admin_prices SET network=?, package_name=?, price=? WHERE id=?";
-  db.query(sql, [String(network).toLowerCase(), package_name, Number(price), Number(id)], (err) => {
-    if (err) return res.status(500).json({ ok: false, message: "DB error" });
-    res.json({ ok: true });
-  });
-});
+
 
 
 // TOGGLE STATUS
@@ -6891,11 +6931,12 @@ if (!savedNumbers.length) {
   });
 }
 
-    const [packages] = await conn.query(
-      `SELECT id, network, package_name, price FROM admin_prices
-       WHERE id = ? AND LOWER(TRIM(status)) = 'active' LIMIT 1`,
-      [package_id]
-    );
+   const [packages] = await conn.query(
+  `SELECT id, network, package_name, COALESCE(cus_price, price) AS price
+   FROM admin_prices
+   WHERE id = ? AND LOWER(TRIM(status)) = 'active' LIMIT 1`,
+  [package_id]
+);
 
     pkg = packages[0];
 
@@ -8034,6 +8075,37 @@ app.post("/api/customer/agent-request/check-payment", async (req, res) => {
     return res.status(503).json({
       ok: false,
       message: "Payment could not be verified right now. Check again or report it to the admin if you were charged."
+    });
+  }
+});
+
+app.get("/api/customer/prices", async (req, res) => {
+  try {
+    const customer = await getCustomerWalletAccount(req, res);
+    if (!customer) return;
+
+    const network = String(req.query.network || "").trim().toLowerCase();
+
+    if (!["mtn", "telecel", "airteltigo", "afa"].includes(network)) {
+      return res.status(422).json({ ok: false, message: "Choose a valid network." });
+    }
+
+    const [rows] = await db.promise().query(
+      `SELECT id, network, package_name,
+              COALESCE(cus_price, price) AS price, status
+       FROM admin_prices
+       WHERE LOWER(TRIM(status)) = 'active'
+         AND LOWER(TRIM(network)) = ?
+       ORDER BY price ASC, id ASC`,
+      [network]
+    );
+
+    return res.json({ ok: true, rows });
+  } catch (error) {
+    console.error("CUSTOMER PRICES:", error.code || error.name);
+    return res.status(500).json({
+      ok: false,
+      message: "Could not load customer prices."
     });
   }
 });
