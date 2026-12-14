@@ -6913,23 +6913,6 @@ app.post("/api/customer/checkout", async (req, res) => {
     }
 
 
-    const [savedNumbers] = await conn.query(
-  `SELECT id
-   FROM customer_saved_numbers
-   WHERE customer_id = ? AND phone_number = ?
-   LIMIT 1`,
-  [customerId, recipient]
-);
-
-if (!savedNumbers.length) {
-  await conn.rollback();
-
-  return res.status(422).json({
-    ok: false,
-    code: "RECIPIENT_NOT_UPLOADED",
-    message: "Upload this number for approval before buying data."
-  });
-}
 
    const [packages] = await conn.query(
   `SELECT id, network, package_name, COALESCE(cus_price, price) AS price
