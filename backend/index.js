@@ -7839,12 +7839,26 @@ app.post("/api/customer/agent-request/pay", async (req, res) => {
 let tellerResult;
 
 try {
-  tellerResult = await sendTheTellerDepositPrompt({
-    phone: momoNumber,
-    network,
-    amount: request.fee_amount,
-    transaction_id: reference
-  });
+  const response = await axios.post(THETELLER.endpoint, {
+  amount: thetellerAmount12(request.fee_amount),
+  processing_code: "000200",
+  transaction_id: reference,
+  desc: "EDATA Agent Registration",
+  merchant_id: THETELLER.merchantId,
+  subscriber_number: formatMsisdnForTheTeller(momoNumber),
+  "r-switch": getSwitchCode(network),
+  redirect_url: process.env.THETELLER_REDIRECT_URL ||
+    "https://edatagh.com/payment-callback"
+}, {
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic " + THETELLER.basicToken,
+    "Cache-Control": "no-cache"
+  },
+  timeout: 30000
+});
+
+tellerResult = response.data;
 } catch (error) {
   // Some provider rejections arrive with a non-2xx HTTP response.
   tellerResult = error.response?.data;
