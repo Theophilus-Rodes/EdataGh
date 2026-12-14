@@ -386,7 +386,8 @@ function openCheckout(network, row, method) {
   select("#momoFields").hidden = method !== "MoMo";
   select("#checkoutOtpFields").hidden = true;
   checkCheckout.hidden = true;
-  confirmCheckout.disabled = method === "MoMo";
+  confirmCheckout.hidden = method === "MoMo";
+confirmCheckout.disabled = confirmCheckout.hidden;
   checkoutMessage.textContent = "";
   select("#uploadRecipientLink").hidden = true;
   select("#purchaseTitle").textContent = "Purchase from " + method;
@@ -429,7 +430,8 @@ async function runCheckout(action, pending, fallback) {
     checkoutMessage.textContent = error instanceof TypeError ? fallback : error.message;
   } finally {
     controls.forEach((control, index) => { control.disabled = disabled[index]; });
-    confirmCheckout.disabled = checkout.method === "momo" && !checkout.verified;
+    confirmCheckout.hidden = checkout.method === "momo" && !checkout.verified;
+confirmCheckout.disabled = confirmCheckout.hidden;
     checkoutBusy = false;
   }
 }
@@ -441,6 +443,7 @@ checkoutDialog.addEventListener("cancel", event => {
 select("#checkoutMomo").addEventListener("input", () => {
   checkout.verified = false;
   checkout.otpSession = null;
+  confirmCheckout.hidden = true;
   confirmCheckout.disabled = true;
   select("#checkoutOtpFields").hidden = true;
 });
