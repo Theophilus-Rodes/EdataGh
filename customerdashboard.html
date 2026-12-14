@@ -308,7 +308,13 @@ async function loadPackages(network) {
   panel.scrollIntoView({ block: "start" });
 
   try {
-    const response = await fetch(API_BASE + entry.url, { signal: request.signal, cache: "no-store" });
+   const response = await fetch(
+  `${API_BASE}/api/customer/prices?network=${encodeURIComponent(network)}`,
+  {
+    signal: request.signal,
+    cache: "no-store"
+  }
+);
     const result = await response.json();
     if (!response.ok || !result.ok || !Array.isArray(result.rows)) throw new Error();
     if (request.signal.aborted) return;

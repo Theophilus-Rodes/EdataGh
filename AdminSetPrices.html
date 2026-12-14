@@ -177,8 +177,9 @@ async function loadPrices(){
     const data = await r.json();
 
     if(!data.ok) throw new Error(data.message || "Failed to load");
-
-    const rows = data.rows || [];
+const rows = [...(data.rows || [])].sort(
+  (a, b) => Number(a.id) - Number(b.id)
+);
     if(!rows.length){
       tbody.innerHTML = `<tr><td colspan="7" style="color:#64748b">No prices yet. Add one above.</td></tr>`;
       setMsg("No prices found.");
@@ -214,7 +215,7 @@ async function loadPrices(){
           </td>
           <td>
             <input class="edit-cus-price" aria-label="Customer price" type="number" min="0.01"
-              step="0.01" value="${row.cus_price == null ? "" : Number(row.cus_price)}"
+              step="0.01" value="${row.cus_price == null ? "" : Number(row.cus_price).toFixed(2)}"
               placeholder="Regular price"
               style="width:140px;padding:10px;border:1px solid var(--line);border-radius:10px" />
           </td>
