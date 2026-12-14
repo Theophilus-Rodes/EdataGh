@@ -7694,7 +7694,7 @@ app.post("/api/customer/agent-request", async (req, res) => {
 
     await db.promise().query(
       `INSERT INTO agent_upgrade_requests (customer_id, fee_amount, status)
-       SELECT id, 1.00, 'pending'
+    SELECT id, 30.00, 'pending'
        FROM agents
        WHERE id = ? AND LOWER(TRIM(status)) = 'pending'
        ON DUPLICATE KEY UPDATE customer_id = agent_upgrade_requests.customer_id`,
