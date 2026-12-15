@@ -44,6 +44,30 @@
     @media (max-width: 620px) {
       .grid { grid-template-columns: 1fr; }
     }
+
+    #saved li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.number-status {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.number-status.pending {
+  background: #fff3d0;
+  color: #744800;
+}
+
+.number-status.verified {
+  background: #e5f7ee;
+  color: #087a4b;
+}
   </style>
 </head>
 <body>
@@ -134,7 +158,7 @@
     }
 
     function renderPreview() {
-      const items = [...pending].map(phone => {
+      const items = [...pending].reverse().map(phone => {
         const item = document.createElement("li");
         item.textContent = phone;
 
@@ -158,19 +182,38 @@
       syncButtons();
     }
 
-    async function loadSaved() {
-      const data = await request();
-      const items = (data.numbers.length ? data.numbers : ["No saved numbers yet."])
-        .map(phone => {
-          const item = document.createElement("li");
-          item.textContent = phone;
-          return item;
-        });
+ 
+async function loadSaved() {
+  const data = await request();
 
-      $("saved").replaceChildren(...items);
-      signedIn = true;
-      $("signIn").hidden = true;
-    }
+  const items = data.savedNumbers.map(number => {
+    const item = document.createElement("li");
+    const phone = document.createElement("span");
+    const badge = document.createElement("span");
+
+    phone.textContent = number.phone;
+    badge.className = number.verified
+      ? "number-status verified"
+      : "number-status pending";
+    badge.textContent = number.verified
+      ? "Number verified"
+      : "Pending verification";
+
+    item.append(phone, badge);
+    return item;
+  });
+
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No saved numbers yet.";
+    items.push(empty);
+  }
+
+  $("saved").replaceChildren(...items);
+  signedIn = true;
+  $("signIn").hidden = true;
+}
+
 
     async function run(action) {
       if (busy) return;

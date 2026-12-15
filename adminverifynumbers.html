@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Number Verification | EDATA GH</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f8f7;
+      color: #101829;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    main { width: min(960px, calc(100% - 32px)); margin: 24px auto; }
+    h1 { font-size: clamp(1.5rem, 5vw, 2.15rem); }
+    a { color: #087a4b; font-weight: 700; }
+    section {
+      padding: clamp(14px, 4vw, 24px);
+      background: white;
+      border: 1px solid #dce7e3;
+      border-radius: 18px;
+    }
+    label { display: block; margin-bottom: 6px; font-weight: 700; }
+    select, button {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font: inherit;
+    }
+    select { width: 100%; border: 1px solid #dce7e3; background: white; }
+    button { border: 0; background: #087a4b; color: white; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #edf3f0; color: #101829; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 3px solid #20af74; outline-offset: 3px; }
+    .toolbar, .number-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .toolbar { margin-top: 14px; }
+    .number-row { padding: 12px 0; border-top: 1px solid #dce7e3; }
+    .number-row button { margin-left: auto; }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: .85rem; font-weight: 750; }
+    .pending { background: #fff3d0; color: #744800; }
+    .verified { background: #e5f7ee; color: #087a4b; }
+    #numbers { padding: 0; margin-bottom: 0; list-style: none; }
+    #message, #count { color: #536577; }
+    @media (max-width: 480px) {
+      .number-row button { width: 100%; margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/admindashboard.html">Back to admin dashboard</a>
+    <h1>Customer Number Verification</h1>
+
+    <section aria-label="Manage customer numbers">
+      <label for="customer">Select customer</label>
+      <select id="customer" disabled>
+        <option value="">Choose a customer</option>
+      </select>
+
+      <div class="toolbar">
+        <button id="verifyAll" type="button" disabled>Verify all pending numbers</button>
+        <button id="refresh" class="secondary" type="button">Refresh</button>
+      </div>
+
+      <p id="message" role="status"></p>
+      <p id="count"></p>
+      <ul id="numbers"></ul>
+    </section>
+  </main>
+
+  <script>
+    const API = "/edatagh-backend/api/admin/number-verification/customers";
+    const customer = document.getElementById("customer");
+    const verifyAll = document.getElementById("verifyAll");
+    const refresh = document.getElementById("refresh");
+    const message = document.getElementById("message");
+    const count = document.getElementById("count");
+    const list = document.getElementById("numbers");
+
+    let hasPending = false;
+    let busy = false;
+
+    function syncButtons() {
+      customer.disabled = busy || customer.options.length <= 1;
+      verifyAll.disabled = busy || !customer.value || !hasPending;
+      refresh.disabled = busy;
+      list.querySelectorAll("button").forEach(button => {
+        button.disabled = busy;
+      });
+    }
+
+    async function request(path = "", payload) {
+      const options = { credentials: "same-origin", cache: "no-store" };
+
+      if (payload) {
+        options.method = "PATCH";
+        options.headers = { "Content-Type": "application/json" };
+        options.body = JSON.stringify(payload);
+      }
+
+      const response = await fetch(API + path, options);
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.message || "The request failed. Please try again.");
+      }
+
+      return data;
+    }
+
+    async function loadCustomers(selectedId = "") {
+      const { customers } = await request();
+      customer.replaceChildren(new Option("Choose a customer", ""));
+
+      for (const entry of customers) {
+        const name = [entry.first_name, entry.last_name]
+          .filter(Boolean).join(" ") || "Customer";
+        const phone = entry.phone ? ` · ${entry.phone}` : "";
+        customer.add(new Option(
+          `${name}${phone} · ${entry.pending} pending`,
+          entry.id
+        ));
+      }
+
+      if ([...customer.options].some(option => option.value === selectedId)) {
+        customer.value = selectedId;
+      }
+    }
+
+    async function loadNumbers() {
+      list.replaceChildren();
+      count.textContent = "";
+      hasPending = false;
+
+      if (!customer.value) {
+        count.textContent = "Choose a customer to view their numbers.";
+        return;
+      }
+
+      const { numbers } = await request("/" + encodeURIComponent(customer.value));
+      const pending = numbers.filter(number => !number.verified_at).length;
+      hasPending = pending > 0;
+      count.textContent = `${numbers.length} saved · ${pending} pending`;
+
+      for (const number of numbers) {
+        const verified = Boolean(number.verified_at);
+        const row = document.createElement("li");
+        row.className = "number-row";
+
+        const phone = document.createElement("strong");
+        phone.textContent = number.phone_number;
+
+        const badge = document.createElement("span");
+        badge.className = verified ? "badge verified" : "badge pending";
+        badge.textContent = verified ? "Number verified" : "Pending verification";
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = verified ? "Return to pending" : "Verify";
+        if (verified) button.className = "secondary";
+
+        button.addEventListener("click", () => {
+          changeStatus(verified ? "return-to-pending" : "verify", number.id);
+        });
+
+        row.append(phone, badge, button);
+        list.append(row);
+      }
+    }
+
+    async function run(action) {
+      if (busy) return;
+      busy = true;
+      syncButtons();
+
+      try {
+        await action();
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        busy = false;
+        syncButtons();
+      }
+    }
+
+    function changeStatus(action, numberId) {
+      const customerId = customer.value;
+      if (!customerId || busy) return;
+
+      run(async () => {
+        message.textContent = "Updating verification…";
+
+        const { changed } = await request(
+          "/" + encodeURIComponent(customerId),
+          { action, numberId }
+        );
+
+        message.textContent = changed
+          ? `${changed} ${changed === 1 ? "number updated" : "numbers updated"}.`
+          : "No numbers needed updating.";
+
+        try {
+          await loadCustomers(customerId);
+          await loadNumbers();
+        } catch {
+          list.replaceChildren();
+          count.textContent = "";
+          hasPending = false;
+          message.textContent += " Select Refresh to reload the latest status.";
+        }
+      });
+    }
+
+    customer.addEventListener("change", () => {
+      message.textContent = "";
+      run(loadNumbers);
+    });
+
+    verifyAll.addEventListener("click", () => {
+      if (confirm("Verify all pending numbers for the selected customer?")) {
+        changeStatus("verify-all");
+      }
+    });
+
+    refresh.addEventListener("click", () => {
+      run(async () => {
+        message.textContent = "";
+        await loadCustomers(customer.value);
+        await loadNumbers();
+      });
+    });
+
+    run(async () => {
+      await loadCustomers();
+      await loadNumbers();
+    });
+  </script>
+</body>
+</html>
