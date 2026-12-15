@@ -7424,19 +7424,23 @@ app.get("/api/customer/saved-numbers", async (req, res) => {
     const customer = await getCustomerWalletAccount(req, res);
     if (!customer) return;
 
-    const [rows] = await db.promise().query(
-      `SELECT phone_number
-       FROM customer_saved_numbers
-       WHERE customer_id = ?
-       ORDER BY id DESC
-       LIMIT 100`,
-      [customer.id]
-    );
+   const [rows] = await db.promise().query(
+  `SELECT phone_number, verified_at IS NOT NULL AS verified
+   FROM customer_saved_numbers
+   WHERE customer_id = ?
+   ORDER BY id DESC
+   LIMIT 100`,
+  [customer.id]
+);
 
-    return res.json({
-      ok: true,
-      numbers: rows.map(row => row.phone_number)
-    });
+return res.json({
+  ok: true,
+  numbers: rows.map(row => row.phone_number),
+  savedNumbers: rows.map(row => ({
+    phone: row.phone_number,
+    verified: Boolean(row.verified)
+  }))
+});
   } catch (error) {
     console.error("CUSTOMER NUMBERS LIST:", error.code || error.name);
     return res.status(500).json({
@@ -8093,6 +8097,122 @@ app.get("/api/customer/prices", async (req, res) => {
   }
 });
 
+
+function requireNumberVerificationAdmin(req, res, next) {
+  res.set("Cache-Control", "no-store");
+
+  if (!req.session?.admin) {
+    return res.status(401).json({
+      ok: false,
+      message: "Please sign in as an admin."
+    });
+  }
+
+  next();
+}
+
+app.get(
+  "/api/admin/number-verification/customers",
+  requireNumberVerificationAdmin,
+  async (req, res) => {
+    try {
+      const [customers] = await db.promise().query(`
+        SELECT CAST(a.id AS CHAR) AS id,
+               a.first_name, a.last_name, a.phone,
+               COUNT(*) AS total,
+               SUM(n.verified_at IS NULL) AS pending
+        FROM customer_saved_numbers AS n
+        JOIN agents AS a ON a.id = n.customer_id
+        GROUP BY a.id, a.first_name, a.last_name, a.phone
+        ORDER BY a.first_name, a.last_name, a.id
+      `);
+
+      return res.json({ ok: true, customers });
+    } catch (error) {
+      console.error("NUMBER VERIFICATION CUSTOMERS:", error.code || error.name);
+      return res.status(500).json({
+        ok: false,
+        message: "Could not load customers."
+      });
+    }
+  }
+);
+
+app.get(
+  "/api/admin/number-verification/customers/:customerId",
+  requireNumberVerificationAdmin,
+  async (req, res) => {
+    const { customerId } = req.params;
+
+    if (!/^[1-9]\d{0,19}$/.test(customerId)) {
+      return res.status(422).json({ ok: false, message: "Invalid customer ID." });
+    }
+
+    try {
+      const [rows] = await db.promise().query(
+        `SELECT CAST(id AS CHAR) AS id, phone_number, verified_at
+         FROM customer_saved_numbers
+         WHERE customer_id = ?
+         ORDER BY id DESC`,
+        [customerId]
+      );
+
+      return res.json({ ok: true, numbers: rows });
+    } catch (error) {
+      console.error("NUMBER VERIFICATION LIST:", error.code || error.name);
+      return res.status(500).json({
+        ok: false,
+        message: "Could not load this customer’s numbers."
+      });
+    }
+  }
+);
+
+app.patch(
+  "/api/admin/number-verification/customers/:customerId",
+  requireNumberVerificationAdmin,
+  async (req, res) => {
+    const { customerId } = req.params;
+    const { action, numberId } = req.body || {};
+    const validId = /^[1-9]\d{0,19}$/;
+
+    if (!validId.test(customerId) ||
+        !["verify", "verify-all", "return-to-pending"].includes(action)) {
+      return res.status(422).json({ ok: false, message: "Invalid verification request." });
+    }
+
+    if (action !== "verify-all" &&
+        (typeof numberId !== "string" || !validId.test(numberId))) {
+      return res.status(422).json({ ok: false, message: "Invalid saved number ID." });
+    }
+
+    try {
+      const returningToPending = action === "return-to-pending";
+      const single = action !== "verify-all";
+
+      // These SQL fragments come from the allowed actions above.
+      const value = returningToPending ? "NULL" : "NOW()";
+      const currentState = returningToPending ? "IS NOT NULL" : "IS NULL";
+
+      const [result] = await db.promise().query(
+        `UPDATE customer_saved_numbers
+         SET verified_at = ${value}
+         WHERE customer_id = ?
+           AND verified_at ${currentState}
+           ${single ? "AND id = ?" : ""}`,
+        single ? [customerId, numberId] : [customerId]
+      );
+
+      return res.json({ ok: true, changed: result.affectedRows });
+    } catch (error) {
+      console.error("NUMBER VERIFICATION UPDATE:", error.code || error.name);
+      return res.status(500).json({
+        ok: false,
+        message: "Could not update verification status."
+      });
+    }
+  }
+);
 
 app.listen(PORT, () => {
   console.log(`EDATA server running on port ${PORT}`);
